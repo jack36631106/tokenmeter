@@ -1,0 +1,102 @@
+{
+  "updatedAt": "2026-12-27",
+  "gpus": [
+    {
+      "id": "rtx-4090-24gb",
+      "name": "NVIDIA RTX 4090",
+      "shortName": "RTX 4090",
+      "vramGB": 24,
+      "usableVramGB": 22,
+      "hourlyUsd": 0.44,
+      "monthly24x7Usd": 317,
+      "singleStreamTokPerSec": 85,
+      "batchedTokPerSec": 320,
+      "providerKey": "runpod",
+      "providerLabel": "RunPod / Community Cloud"
+    },
+    {
+      "id": "l40s-48gb",
+      "name": "NVIDIA L40S",
+      "shortName": "L40S",
+      "vramGB": 48,
+      "usableVramGB": 45,
+      "hourlyUsd": 0.89,
+      "monthly24x7Usd": 641,
+      "singleStreamTokPerSec": 65,
+      "batchedTokPerSec": 280,
+      "providerKey": "vultr",
+      "providerLabel": "Vultr / RunPod"
+    },
+    {
+      "id": "a100-80gb",
+      "name": "NVIDIA A100 SXM",
+      "shortName": "A100 80GB",
+      "vramGB": 80,
+      "usableVramGB": 76,
+      "hourlyUsd": 1.39,
+      "monthly24x7Usd": 1001,
+      "singleStreamTokPerSec": 75,
+      "batchedTokPerSec": 420,
+      "providerKey": "digitalocean",
+      "providerLabel": "DigitalOcean / Vultr / RunPod"
+    },
+    {
+      "id": "2x-a100-160gb",
+      "name": "2× NVIDIA A100",
+      "shortName": "2× A100",
+      "vramGB": 160,
+      "usableVramGB": 152,
+      "hourlyUsd": 2.78,
+      "monthly24x7Usd": 2002,
+      "singleStreamTokPerSec": 58,
+      "batchedTokPerSec": 510,
+      "providerKey": "vultr",
+      "providerLabel": "Vultr / RunPod"
+    },
+    {
+      "id": "4x-h100-320gb",
+      "name": "4× NVIDIA H100",
+      "shortName": "4× H100",
+      "vramGB": 320,
+      "usableVramGB": 304,
+      "hourlyUsd": 9.96,
+      "monthly24x7Usd": 7171,
+      "singleStreamTokPerSec": 95,
+      "batchedTokPerSec": 980,
+      "providerKey": "runpod",
+      "providerLabel": "RunPod / Vultr Enterprise"
+    }
+  ],
+  "vpsTiers": [
+    {
+      "id": "kvm2",
+      "name": "KVM 2 (2 vCPU / 8 GB RAM / 100 GB NVMe)",
+      "ramGB": 4,
+      "vcpu": 2,
+      "monthlyUsd": 6.99,
+      "recommendedUpToExecutions": 50000,
+      "bestFor": "n8n, LiteLLM proxy, lightweight webhooks",
+      "providerKey": "hostinger"
+    },
+    {
+      "id": "kvm4",
+      "name": "KVM 4 (4 vCPU / 16 GB RAM / 200 GB NVMe)",
+      "ramGB": 8,
+      "vcpu": 4,
+      "monthlyUsd": 10.99,
+      "recommendedUpToExecutions": 250000,
+      "bestFor": "n8n + Postgres + Redis + Dify starter",
+      "providerKey": "hostinger"
+    },
+    {
+      "id": "kvm8",
+      "name": "KVM 8 (8 vCPU / 32 GB RAM / 400 GB NVMe)",
+      "ramGB": 16,
+      "vcpu": 8,
+      "monthlyUsd": 19.99,
+      "recommendedUpToExecutions": 1000000,
+      "bestFor": "High-volume AI agent stacks, Dify + Qdrant + Ollama CPU",
+      "providerKey": "digitalocean"
+    }
+  ]
+}

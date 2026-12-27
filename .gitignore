@@ -1,0 +1,7 @@
+dist/
+owner-private/
+scripts/build-digital-product.mjs
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
