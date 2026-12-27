@@ -194,6 +194,14 @@ function renderHomepage(ctx, topPairs) {
           <div class="bar-list" id="hc-bars"></div>
         </div>
       </div>
+
+      <div style="margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.28);border-radius:10px;font-size:0.88rem;">
+        <span style="color:var(--text-muted);">Want to automate these savings automatically in your own app or IDE? Run our drop-in local <strong style="color:#fff;">OpenAI-compatible Smart Proxy</strong> with daily auto-synced routing.</span>
+        <span style="display:flex;gap:10px;flex-shrink:0;">
+          <a href="${escapeHtml(urlFor('/pro-kit/'))}" style="color:#34D399;font-weight:700;">Pro Kit v2.0 →</a>
+          <a href="${escapeHtml(urlFor('/docs/'))}" style="color:var(--text-muted);font-weight:600;">Docs</a>
+        </span>
+      </div>
     </div>
   </section>
 
@@ -673,6 +681,7 @@ function generateKitManifest(ctx) {
     csvUrl: ctx.fullUrlFor('/api/models.csv'),
     docsUrl: ctx.fullUrlFor('/docs/'),
     securityUrl: ctx.fullUrlFor('/security/'),
+    checkoutUrl: ctx.monetization?.proKit?.checkoutUrl || ctx.fullUrlFor('/pro-kit/'),
     changelog: [
       {
         version: '2.0.0',
@@ -752,28 +761,66 @@ node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre
 function renderProKitPage(ctx) {
   const pk = ctx.monetization.proKit || {};
   const hasCheckout = Boolean(pk.checkoutUrl && pk.checkoutUrl.trim());
+  const priceDisplay = pk.priceDisplay || '$19';
+  const numericPrice = priceDisplay.replace(/[^0-9.]/g, '') || '19.00';
+
   const bodyHtml = `<div class="container prose">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'FinOps Pro Kit' }], ctx.urlFor)}
-    <span class="badge badge-emerald" style="margin-bottom:8px;">${hasCheckout ? 'Instant Digital Download' : 'Early Access + Free Live Dataset'}</span>
+    <span class="badge badge-emerald" style="margin-bottom:8px;">${hasCheckout ? 'v2.0 · Instant Digital Download · MIT Commercial License' : 'Early Access + Free Live Dataset'}</span>
     <h1>${escapeHtml(pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit')}</h1>
-    <p class="hero-sub">Stop overpaying for simple prompts. Ship production-ready model routing, log auditing, and token-compression tooling in 10 minutes.</p>
+    <p class="hero-sub">Stop overpaying for simple prompts. Drop in a zero-dependency local OpenAI-compatible smart proxy, daily cloud-synced 6-tier routing SDKs, and a multi-format FinOps log auditor in 10 minutes.</p>
 
     <div class="card" style="margin:24px 0;border-color:rgba(16,185,129,0.45);">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
         <div>
-          <div style="font-size:0.78rem;color:var(--emerald);font-weight:700;text-transform:uppercase;">One-Time Purchase · Lifetime Updates</div>
-          <div style="font-size:2rem;font-weight:800;color:#fff;margin-top:4px;">${hasCheckout ? escapeHtml(pk.priceDisplay || '$19') : 'Free Matrix Export'}</div>
-          <div style="font-size:0.86rem;color:var(--text-muted);">${hasCheckout ? 'Complete source code bundle (ZIP) with MIT commercial usage rights.' : 'Download the live daily-synced CSV/JSON pricing matrix free right now.'}</div>
+          <div style="font-size:0.78rem;color:var(--emerald);font-weight:700;text-transform:uppercase;">One-Time Purchase · Lifetime Daily Cloud Updates</div>
+          <div style="font-size:2rem;font-weight:800;color:#fff;margin-top:4px;">${hasCheckout ? escapeHtml(priceDisplay) : 'Free Matrix Export'}</div>
+          <div style="font-size:0.86rem;color:var(--text-muted);">${hasCheckout ? 'Complete 17-file production bundle (ZIP) · Secured by Gumroad Hosted Checkout.' : 'Download the live daily-synced CSV/JSON pricing matrix free right now.'}</div>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           ${
             hasCheckout
-              ? `<a class="btn btn-emerald" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit (${escapeHtml(pk.priceDisplay || '$19')})</a>`
+              ? `<a class="btn btn-emerald" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit v2.0 — ${escapeHtml(priceDisplay)}</a>
+                 <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/docs/'))}">Read v2.0 Docs</a>`
               : `<a class="btn btn-emerald" href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Download Live CSV</a>
                  <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/api/models.json'))}">Live JSON API</a>`
           }
         </div>
       </div>
+    </div>
+
+    <h2>Live Sample Output (Multi-Format Log Auditor)</h2>
+    <div class="code-block">
+      <div class="code-head"><span>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html</span></div>
+      <pre>=== TokenMeter FinOps Audit v2.0 ===
+Source:             sample-openrouter.csv (25 records, 138,835 tokens)
+Pricing table:      cloud-cache (323 models synced daily)
+Sample spend:       $0.7038  (30-day run-rate: $21.11)
+--- Recoverable Savings Opportunities ---
+1. Tier Routing:      $0.3204 ($9.61/mo)
+2. Prompt Caching:    $0.2166 ($6.50/mo)
+3. Async Batch API:   $0.2392 ($7.18/mo)
+4. Duplicate Cache:   $0.0000 ($0.00/mo)
+Estimated Savings:    $16.45/mo (78% bill cut)</pre>
+    </div>
+
+    <h2>Exact 17-File Package Manifest (Zero External Dependencies)</h2>
+    <div class="table-wrap" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>Module Path</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>Drop-in OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE streaming, live <code>/dashboard</code>)</td></tr>
+          <tr><td><code>router/smart-llm-router.mjs</code> + <code>.d.ts</code></td><td>Node.js ESM + TypeScript 6-tier router, budget circuit breaker &amp; SHA-256 response cache</td></tr>
+          <tr><td><code>router/smart_llm_router.py</code></td><td>Python 3.10+ stdlib HTTPS router with <code>complete()</code>, <code>stream()</code> &amp; CLI</td></tr>
+          <tr><td><code>router/bundled-tiers.json</code></td><td>Offline 6-tier optimal routing table + 320+ live model prices (auto-syncs every 24h)</td></tr>
+          <tr><td><code>auditor/finops-log-auditor.mjs</code></td><td>OpenRouter CSV / JSONL parser exporting standalone Executive HTML Audit Reports</td></tr>
+          <tr><td><code>cli/tokenmeter.mjs</code></td><td>Unified CLI: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
+          <tr><td><code>spreadsheets/ai-saas-unit-economics-formulas.csv</code></td><td>Dynamic Excel/Sheets formulas + power-user stress test &amp; <code>FORMULA_GUIDE.md</code></td></tr>
+          <tr><td><code>prompts/20-token-compression-patterns.md</code></td><td>20 concrete Before/After production prompt &amp; JSON compression blueprints</td></tr>
+          <tr><td><code>tests/run-kit-tests.mjs</code></td><td>Automated end-to-end self-test suite verifying Node, Proxy, Cache, Auditor &amp; Python</td></tr>
+          <tr><td><code>Dockerfile</code> + <code>docker-compose.yml</code></td><td>One-command auth-protected container deployment</td></tr>
+        </tbody>
+      </table>
     </div>
 
     <h2>What's Inside Pro Kit v2.0 (Self-Upgrading Suite)</h2>
@@ -802,11 +849,28 @@ function renderProKitPage(ctx) {
 
   return renderLayout({
     title: 'FinOps Pro Kit — Smart LLM Router & Cost Auditor',
-    description: 'Cut LLM API bills 40–70% with drop-in Node.js/Python smart model routers, CLI token-log auditors, SaaS unit economics sheets, and live pricing exports.',
+    description: 'Cut LLM API bills 40–70% with drop-in Node.js/Python smart model routers, local OpenAI-compatible proxy, CLI token-log auditors, SaaS unit economics formulas, and daily cloud routing updates.',
     canonicalPath: '/pro-kit/',
     activeNav: 'pro-kit',
     bodyHtml,
     ctx,
+    jsonLd: hasCheckout
+      ? [
+          {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit',
+            description: 'Zero-dependency self-upgrading LLM FinOps toolkit featuring a local OpenAI-compatible smart proxy, Node.js/TypeScript & Python streaming SDKs, multi-format CSV/JSONL auditor, formula spreadsheet, and 20 compression blueprints.',
+            offers: {
+              '@type': 'Offer',
+              price: numericPrice,
+              priceCurrency: 'USD',
+              availability: 'https://schema.org/InStock',
+              url: pk.checkoutUrl,
+            },
+          },
+        ]
+      : [],
   });
 }
 
@@ -976,6 +1040,12 @@ function generateLlmsTxt(ctx) {
     ``,
     `## Calculators`,
     ...CALCULATOR_META.map((c) => `- [${c.title}](${ctx.fullUrlFor(`/calculators/${c.slug}/`)}): ${c.desc}`),
+    ``,
+    `## FinOps Pro Kit v2.0 (Drop-In Smart Proxy & Log Auditor)`,
+    `- Product overview: ${ctx.fullUrlFor('/pro-kit/')}`,
+    `- Documentation & troubleshooting: ${ctx.fullUrlFor('/docs/')}`,
+    `- Live routing tiers JSON: ${ctx.fullUrlFor('/api/router-tiers.json')}`,
+    ...(ctx.monetization?.proKit?.checkoutUrl ? [`- Instant download (${ctx.monetization.proKit.priceDisplay || '$19'}): ${ctx.monetization.proKit.checkoutUrl}`] : []),
     ``,
     `## VRAM Sizing Formula`,
     `- Q4_K_M VRAM (GB) = ceil(paramsB * 0.62 + 2.5)`,

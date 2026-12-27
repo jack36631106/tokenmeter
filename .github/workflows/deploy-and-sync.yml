@@ -78,3 +78,6 @@ jobs:
           node scripts/build-site.mjs
           node scripts/ping-indexnow.mjs
         continue-on-error: true
+
+      - name: Verify live production funnel & checkout health
+        run: node scripts/verify-live-funnel.mjs
