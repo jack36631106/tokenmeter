@@ -1,38 +1,43 @@
 # TokenMeter
 
-**Live LLM API Pricing, Prompt Caching, Open-Weight GPU VRAM & Self-Hosting Break-Even Calculators** — auto-updated daily via GitHub Actions.
+LLM API token rates, GPU memory sizing, and routing benchmarks synced daily from public OpenRouter endpoints via GitHub Actions.
 
-👉 **Live Site:** [https://jack36631106.github.io/tokenmeter/](https://jack36631106.github.io/tokenmeter/)
+Live site: [https://jack36631106.github.io/tokenmeter/](https://jack36631106.github.io/tokenmeter/)
 
-## Features
-- **300+ Interactive Programmatic SEO Pages** built with a zero-dependency Node.js static site generator
-- **Daily Autonomous Sync** (`02:15 UTC` GitHub Actions cron) pulling live model pricing, prompt cache reads, batch pricing, and Artificial Analysis benchmarks from OpenRouter
-- **8 Specialized FinOps Workload Calculators**:
-  - RAG Chatbot Cost
-  - AI Coding Agent Cost
-  - LLM VRAM & Cloud GPU Sizing
-  - API vs Self-Hosted Break-Even
-  - Prompt Caching & Batch API Savings
-  - Multimodal Vision & PDF Extraction Cost
-  - n8n & Dify Self-Hosted VPS vs Zapier
-  - AI SaaS Gross Margin & Pricing
-- **Open Machine-Readable Data**:
-  - Live JSON: [`/api/models.json`](https://jack36631106.github.io/tokenmeter/api/models.json)
-  - Live Routing Tiers: [`/api/router-tiers.json`](https://jack36631106.github.io/tokenmeter/api/router-tiers.json)
-  - CSV Export: [`/api/models.csv`](https://jack36631106.github.io/tokenmeter/api/models.csv)
-  - AI Agent Summary: [`/llms.txt`](https://jack36631106.github.io/tokenmeter/llms.txt)
-- **Automated IndexNow Search Engine Notification** & post-deploy funnel health verification on every run
+## What is included
+- **306 static interactive pages** built with a zero-dependency Node.js static site generator (pure light-paper editorial layout, no dark mode, strict CSP + SHA-384 SRI)
+- **Daily sync (`02:15 UTC`)** pulling token pricing, prompt-cache reads, batch discounts, tool/JSON support, and Artificial Analysis / Design Arena benchmarks
+- **Benchmark score vs. token price chart** (Pareto frontier across Intelligence, Coding Agent, and Arena Elo)
+- **Model directory & 4 production defaults** (`/models/`) with interactive filtering by provider, license, capability, and price ceiling, plus global `Ctrl+K` quick-jump
+- **2-tier routing simulator & 3-way comparator** (`/compare/?models=...`) with shareable URLs and a 20-row local browser CSV/JSONL usage-log auditor preview (`/pro-kit/#log-auditor`)
+- **9 workload calculators**:
+  1. Prompt Token Counter & Agent Loop Cost
+  2. RAG Chatbot API Cost
+  3. AI Coding Agent Cost
+  4. LLM VRAM & Cloud GPU Sizing (Dense & MoE + KV cache quant)
+  5. API vs Self-Hosted GPU Break-Even
+  6. Prompt Caching & Batch API Savings
+  7. Multimodal Vision & PDF Extraction Cost
+  8. n8n & Dify Self-Hosted VPS vs Zapier
+  9. AI SaaS Gross Margin & Pricing
+- **Open data feeds**:
+  - [`/api/models.json`](https://jack36631106.github.io/tokenmeter/api/models.json)
+  - [`/api/router-tiers.json`](https://jack36631106.github.io/tokenmeter/api/router-tiers.json)
+  - [`/api/kit-manifest.json`](https://jack36631106.github.io/tokenmeter/api/kit-manifest.json)
+  - [`/api/models.csv`](https://jack36631106.github.io/tokenmeter/api/models.csv)
+  - [`/llms.txt`](https://jack36631106.github.io/tokenmeter/llms.txt)
 
-## Pro Kit v2.0 (Drop-In OpenAI Smart Proxy & FinOps Auditor)
-Need to cut production LLM spend automatically? **[TokenMeter FinOps Pro Kit v2.0](https://jackyverse662.gumroad.com/l/tokenmeter)** ships a zero-dependency local OpenAI-compatible smart proxy with live telemetry dashboard, daily auto-synced 6-tier Node.js/TypeScript & Python streaming SDKs, multi-format CSV/JSONL → Executive HTML log auditor, formula spreadsheet, and 20 Before/After prompt compression blueprints.
-- Overview: [https://jack36631106.github.io/tokenmeter/pro-kit/](https://jack36631106.github.io/tokenmeter/pro-kit/)
-- Self-Service Docs: [https://jack36631106.github.io/tokenmeter/docs/](https://jack36631106.github.io/tokenmeter/docs/)
+## TokenMeter Local Router & Log Auditor (v2.0)
+A 17-file, zero-dependency local kit ($19 one-time via [Gumroad](https://jackyverse662.gumroad.com/l/tokenmeter)) providing an OpenAI-compatible proxy on `http://127.0.0.1:8787/v1`, daily cloud-synced 6-tier Node.js/TypeScript and Python stdlib routers with hard USD budget caps, and an unlimited CSV/JSON/JSONL log auditor.
+- Product overview & 20-row browser log audit: [https://jack36631106.github.io/tokenmeter/pro-kit/](https://jack36631106.github.io/tokenmeter/pro-kit/)
+- Exact CLI, env var & API docs: [https://jack36631106.github.io/tokenmeter/docs/](https://jack36631106.github.io/tokenmeter/docs/)
 
-## Local Development
+## Local development
 ```bash
-npm run fetch-data   # Refresh data/models-snapshot.json from OpenRouter
-npm run build        # Build 300+ static pages into dist/
-npm run verify       # Verify internal links, basePath prefixes, and JSON-LD
+npm run fetch-data      # Refresh data/models-snapshot.json from OpenRouter
+npm run build           # Build 306 static pages into dist/
+npm run verify          # Check internal links, basePath prefixes, and JSON-LD
+npm run audit:security  # Verify CSP, SHA-384 SRI, secret scan, and allowlists
 ```
 
 ## License

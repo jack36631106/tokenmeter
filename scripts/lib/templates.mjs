@@ -50,6 +50,7 @@ export function renderLayout({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
   ${cspMeta}
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>${escapeHtml(fullTitle)}</title>
@@ -79,7 +80,6 @@ export function renderLayout({
         <a class="${navClass('compare')}" href="${escapeHtml(urlFor('/compare/'))}">Compare</a>
         <a class="${navClass('calculators')}" href="${escapeHtml(urlFor('/calculators/'))}">Calculators</a>
         <a class="${navClass('docs')}" href="${escapeHtml(urlFor('/docs/'))}">Docs</a>
-        <button class="theme-btn" type="button" data-theme-toggle aria-label="Switch color theme">Theme</button>
         <a class="nav-cta ${navClass('pro-kit')}" href="${escapeHtml(urlFor('/pro-kit/'))}">Local router</a>
       </nav>
     </div>
@@ -149,13 +149,13 @@ export function renderLayout({
   </dialog>
   <dialog class="tm-dialog" id="tm-gate-dialog" closedby="any" aria-labelledby="tm-gate-title">
     <div class="tm-dialog-head">
-      <h2 id="tm-gate-title" style="font-size:1.1rem;margin:0;">Production routing policy &amp; cost report</h2>
+      <h2 id="tm-gate-title" style="font-size:1.08rem;margin:0;">Local proxy setup &amp; cost summary</h2>
       <button type="button" class="btn btn-secondary btn-xs" data-close-dialog>Close</button>
     </div>
     <div class="tm-dialog-body">
       <p id="tm-gate-summary" class="tm-gate-summary"></p>
-      <div class="code-block" style="margin-block:12px;">
-        <div class="code-head"><span>router.config.json (preview)</span></div>
+      <div class="code-block" style="margin-block:14px;">
+        <div class="code-head"><span>Terminal &amp; OpenAI SDK (http://127.0.0.1:8787/v1)</span></div>
         <pre id="tm-gate-config"></pre>
       </div>
       <div class="tm-gate-actions">
@@ -163,11 +163,11 @@ export function renderLayout({
         <a class="btn btn-secondary btn-sm" href="${escapeHtml(urlFor('/pro-kit/#log-auditor'))}">Test 20-row log audit</a>
         ${
           pkCheckoutUrl
-            ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(pkCheckoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Unlock local kit (${escapeHtml(pkPriceDisplay)})</a>`
+            ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(pkCheckoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Get local kit (${escapeHtml(pkPriceDisplay)})</a>`
             : `<a class="btn btn-primary btn-sm" href="${escapeHtml(urlFor('/pro-kit/'))}">View local kit</a>`
         }
       </div>
-      <p class="tm-gate-note">Free preview includes the 2-tier estimate above. The ${escapeHtml(pkPriceDisplay)} local kit adds the 6-tier classifier, 3-deep provider failover, SHA-256 response cache, hard USD budget cap, and unlimited CSV/JSONL log auditing.</p>
+      <p class="tm-gate-note">Uses the real <code>cli/tokenmeter.mjs proxy</code> commands and env vars (<code>OPENROUTER_API_KEY</code>, <code>TOKENMETER_DAILY_BUDGET_USD</code>, <code>TOKENMETER_MONTHLY_BUDGET_USD</code>). Budget state lives in <code>~/.tokenmeter/budget-ledger.json</code>; run <code>node cli/tokenmeter.mjs audit &lt;file&gt; --html report.html</code> for unlimited logs.</p>
     </div>
   </dialog>
   <div class="toast" id="tm-toast" role="status" aria-live="polite"></div>

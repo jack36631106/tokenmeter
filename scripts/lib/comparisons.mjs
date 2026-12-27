@@ -130,7 +130,7 @@ export function renderCompareHub(pairs, ctx) {
         <span class="text-strong" style="font-size:0.95rem;">Custom 2- or 3-model matrix</span>
         <div class="util-actions">
           <button class="btn btn-secondary btn-xs" type="button" id="ch-share-btn">Copy link</button>
-          <button class="btn btn-primary btn-xs" type="button" id="ch-export-gate">Export config &amp; report</button>
+          <button class="btn btn-primary btn-xs" type="button" id="ch-export-gate">Routing setup &amp; summary</button>
         </div>
       </div>
       <div class="grid-3" style="margin-bottom:16px;">
@@ -138,7 +138,7 @@ export function renderCompareHub(pairs, ctx) {
         <div><label class="control-label" for="pick-b">Model B</label><select id="pick-b">${optsBHtml}</select></div>
         <div><label class="control-label" for="pick-c">Model C (optional)</label><select id="pick-c">${optsCHtml}</select></div>
       </div>
-      <div class="grid-3" style="margin-bottom:16px;padding:14px 16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);">
+      <div class="grid-3" style="margin-bottom:20px;padding-block:16px 20px;border-block:1px solid var(--border);">
         <div class="control-group" style="margin:0;"><div class="control-label"><span>Tasks / Day</span><span class="control-value" id="ch-rpd-val">10,000/day</span></div><input id="ch-rpd" type="range" min="100" max="200000" step="100" value="10000" /></div>
         <div class="control-group" style="margin:0;"><div class="control-label"><span>Turns / Task</span><span class="control-value" id="ch-turns-val">1 turn</span></div><input id="ch-turns" type="range" min="1" max="20" step="1" value="1" /></div>
         <div class="control-group" style="margin:0;"><div class="control-label"><span>Base Input Tok</span><span class="control-value" id="ch-in-val">1,500 tok</span></div><input id="ch-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
@@ -234,7 +234,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
           <span class="text-strong" style="font-size:0.95rem;">Monthly workload delta</span>
           <div class="util-actions">
             <button class="btn btn-secondary btn-xs" type="button" id="cc-share-btn">Copy link</button>
-            <button class="btn btn-primary btn-xs" type="button" id="cc-export-gate">Export config &amp; report</button>
+            <button class="btn btn-primary btn-xs" type="button" id="cc-export-gate">Routing setup &amp; summary</button>
           </div>
         </div>
         <div class="result-grid">

@@ -244,7 +244,7 @@ function renderHomepage(ctx, topPairs) {
             </div>
             <div class="util-actions">
               <button class="btn btn-secondary btn-xs" type="button" id="hc-share-btn">Copy link</button>
-              <button class="btn btn-primary btn-xs" type="button" id="hc-export-gate">Export config &amp; report</button>
+              <button class="btn btn-primary btn-xs" type="button" id="hc-export-gate">Routing setup &amp; summary</button>
             </div>
           </div>
           <p class="calc-summary" id="hc-summary">Calculating live model costs…</p>
@@ -538,12 +538,14 @@ function renderModelsHub(ctx) {
       <h2>Four defaults that cover most production stacks</h2>
       <div class="shortlist-grid">
         ${defaults.map((d) => `<article class="shortlist-card">
-          <span class="shortlist-role">${escapeHtml(d.role)}</span>
-          <a class="shortlist-title" href="${escapeHtml(urlFor(`/models/${d.m.slug}/`))}">${escapeHtml(shortModelName(d.m.name))}</a>
-          <span class="shortlist-id">${escapeHtml(d.m.id)}</span>
-          <span class="shortlist-rate">In ${escapeHtml(formatPer1M(d.m.inputPer1M))} · Out ${escapeHtml(formatPer1M(d.m.outputPer1M))} · Cache ${escapeHtml(formatPer1M(d.m.cacheReadPer1M))} / 1M</span>
-          <p class="shortlist-note">${escapeHtml(d.note)}</p>
-          <p class="shortlist-note" style="color:var(--text-dim);font-size:0.8125rem;">${escapeHtml(d.caveat)}</p>
+          <div><span class="shortlist-role">${escapeHtml(d.role)}</span></div>
+          <div class="shortlist-main">
+            <a class="shortlist-title" href="${escapeHtml(urlFor(`/models/${d.m.slug}/`))}">${escapeHtml(shortModelName(d.m.name))}</a>
+            <span class="shortlist-id">${escapeHtml(d.m.id)}</span>
+            <p class="shortlist-note">${escapeHtml(d.note)}</p>
+            <p class="shortlist-note" style="color:var(--text-dim);font-size:0.8125rem;">${escapeHtml(d.caveat)}</p>
+          </div>
+          <div class="shortlist-rate">In ${escapeHtml(formatPer1M(d.m.inputPer1M))}<br />Out ${escapeHtml(formatPer1M(d.m.outputPer1M))}<br />Cache ${escapeHtml(formatPer1M(d.m.cacheReadPer1M))}</div>
         </article>`).join('\n')}
       </div>
     </section>
@@ -786,7 +788,7 @@ console.log(res.choices[0].message.content);`;
             <span class="text-strong" style="font-size:0.95rem;">Projected bill</span>
             <div class="util-actions">
               <button class="btn btn-secondary btn-xs" type="button" id="mc-share-btn">Copy link</button>
-              <button class="btn btn-primary btn-xs" type="button" id="mc-export-gate">Export config &amp; report</button>
+              <button class="btn btn-primary btn-xs" type="button" id="mc-export-gate">Routing setup &amp; summary</button>
             </div>
           </div>
           <div class="result-grid">
@@ -1020,9 +1022,9 @@ function generateKitManifest(ctx) {
 function renderDocsPage(ctx) {
   const bodyHtml = `<div class="container prose">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Documentation' }], ctx.urlFor)}
-    <p class="meta-line">Local kit v2.0 · Node.js &gt;= 20 or Python &gt;= 3.10</p>
+    <p class="meta-line">Local kit v2.0 · Node.js &gt;= 20 or Python &gt;= 3.10 · Zero external dependencies</p>
     <h1>TokenMeter Router &amp; Auditor Documentation</h1>
-    <p class="hero-sub">Setup steps for the local OpenAI-compatible proxy on <code>localhost:8787</code>, daily cloud-synced routing tables, and CSV/JSONL usage-log auditing.</p>
+    <p class="hero-sub">Exact reference for the 17-file archive: Node.js CLI flags, <code>localhost:8787</code> OpenAI-compatible proxy endpoints, env vars, Python stdlib SDK, and CSV/JSONL log auditor.</p>
 
     <h2>1. Quick start</h2>
     <div class="code-block"><div class="code-head"><span>Terminal</span></div>
@@ -1030,38 +1032,76 @@ function renderDocsPage(ctx) {
 cd tokenmeter-pro
 node tests/run-kit-tests.mjs       # Offline test suite (no npm install)
 node cli/tokenmeter.mjs doctor     # Checks runtime, sync feed &amp; API key
-node cli/tokenmeter.mjs sync       # Pulls today's routing table &amp; prices</pre>
+node cli/tokenmeter.mjs sync       # Pulls today's routing table &amp; prices
+node cli/tokenmeter.mjs route "Classify ticket: billing refund"</pre>
     </div>
 
-    <h2>2. Local OpenAI-compatible proxy</h2>
-    <p>Keep your existing OpenAI SDK, LangChain, Vercel AI SDK, Cursor, or Cline code unchanged. Point <code>baseURL</code> at <code>http://127.0.0.1:8787/v1</code> and pass <code>model: "auto"</code> (or pin <code>tokenmeter/cheap</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, or <code>tokenmeter/frontier</code>):</p>
-    <div class="code-block"><div class="code-head"><span>Start proxy &amp; live telemetry view</span></div>
+    <h2>2. Node.js CLI commands &amp; flags</h2>
+    <div class="table-wrap" style="margin-block:12px;">
+      <table>
+        <thead><tr><th>Command</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td><code>node cli/tokenmeter.mjs doctor</code></td><td>Checks Node version (&gt;=20), active tiers source, <code>OPENROUTER_API_KEY</code>, and <code>/api/kit-manifest.json</code> reachability.</td></tr>
+          <tr><td><code>node cli/tokenmeter.mjs sync</code></td><td>Downloads <code>/api/router-tiers.json</code> to <code>~/.tokenmeter/router-tiers.json</code> and checks kit version.</td></tr>
+          <tr><td><code>node cli/tokenmeter.mjs route "&lt;prompt&gt;"</code></td><td>Classifies the prompt into one of 6 tiers and prints primary, fallbacks, and % savings vs frontier.</td></tr>
+          <tr><td><code>node cli/tokenmeter.mjs audit &lt;file&gt; [--html out.html] [--days 30]</code></td><td>Audits CSV, JSON, or JSONL usage logs and optionally writes a standalone light-paper HTML report.</td></tr>
+          <tr><td><code>node cli/tokenmeter.mjs proxy [--port 8787] [--host 127.0.0.1] [--allow-lan]</code></td><td>Starts the OpenAI-compatible HTTP proxy. Refuses non-loopback binds unless <code>TOKENMETER_PROXY_TOKEN</code> or <code>--allow-lan</code> is set.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>3. Local proxy endpoints, virtual models &amp; headers</h2>
+    <p>Point your OpenAI SDK, LangChain, Vercel AI SDK, Cursor, or Cline <code>baseURL</code> at <code>http://127.0.0.1:8787/v1</code>:</p>
+    <div class="code-block"><div class="code-head"><span>Start proxy with budget caps</span></div>
       <pre>export OPENROUTER_API_KEY="your-key"
+export TOKENMETER_DAILY_BUDGET_USD="25"
+export TOKENMETER_MONTHLY_BUDGET_USD="300"
 node cli/tokenmeter.mjs proxy --port 8787
-# Open http://127.0.0.1:8787/dashboard</pre>
+# Live telemetry view: http://127.0.0.1:8787/dashboard</pre>
     </div>
-    <p>For shared servers or Docker, edit <code>docker-compose.yml</code>, set <code>TOKENMETER_PROXY_TOKEN</code>, and run <code>docker compose up -d</code>. Non-loopback bindings require an auth token by default so nobody can burn your key.</p>
-
-    <h2>3. Daily routing table sync</h2>
-    <p>At <strong>02:15 UTC</strong> daily, GitHub Actions rebuilds two open JSON endpoints from live OpenRouter pricing:</p>
     <ul>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}"><code>/api/router-tiers.json</code></a> — Primary + fallback models across 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) plus unit rates for ${ctx.totalModels} models.</li>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}"><code>/api/kit-manifest.json</code></a> — Version manifest checked by <code>tokenmeter doctor</code>.</li>
+      <li><strong>Routes:</strong> <code>POST /v1/chat/completions</code> (supports SSE <code>stream: true</code>), <code>GET /v1/models</code>, <code>GET /health</code>, <code>GET /stats</code>, <code>GET /dashboard</code>.</li>
+      <li><strong>Virtual model IDs:</strong> <code>auto</code>, <code>tokenmeter/auto</code>, <code>tokenmeter/cheap</code>, <code>tokenmeter/balanced</code>, <code>tokenmeter/frontier</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, <code>tokenmeter/long_context</code>.</li>
+      <li><strong>Response headers:</strong> <code>x-tokenmeter-tier</code>, <code>x-tokenmeter-model</code>, <code>x-tokenmeter-cost-usd</code>, <code>x-tokenmeter-cache</code> (<code>HIT</code> or <code>MISS</code>).</li>
+      <li><strong>Docker Compose:</strong> Set <code>OPENROUTER_API_KEY</code> and <code>TOKENMETER_PROXY_TOKEN</code>, then run <code>docker compose up -d</code> (binds <code>127.0.0.1:8787</code> by default with persistent volume <code>tokenmeter_data</code>).</li>
     </ul>
-    <p>Both Node.js and Python clients cache the feed in <code>~/.tokenmeter/router-tiers.json</code> (24h TTL) and fall back to the bundled snapshot if offline.</p>
 
-    <h2>4. Audit CSV or JSONL usage logs</h2>
-    <div class="code-block"><div class="code-head"><span>Write standalone HTML report</span></div>
-      <pre>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html
+    <h2>4. Environment variables &amp; local state files</h2>
+    <div class="table-wrap" style="margin-block:12px;">
+      <table>
+        <thead><tr><th>Variable</th><th>Default &amp; purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>OPENROUTER_API_KEY</code></td><td>Upstream API key (or passed per-request as <code>Authorization: Bearer</code> when <code>TOKENMETER_PROXY_TOKEN</code> is unset).</td></tr>
+          <tr><td><code>TOKENMETER_PROXY_TOKEN</code></td><td>Bearer / <code>x-tokenmeter-token</code> auth guard for proxy routes (all except <code>/health</code>). Required for non-loopback binds.</td></tr>
+          <tr><td><code>TOKENMETER_DAILY_BUDGET_USD</code></td><td><code>25</code> — hard daily USD limit checked before every call.</td></tr>
+          <tr><td><code>TOKENMETER_MONTHLY_BUDGET_USD</code></td><td><code>300</code> — hard monthly USD limit checked before every call.</td></tr>
+          <tr><td><code>TOKENMETER_PORT</code> / <code>TOKENMETER_HOST</code></td><td><code>8787</code> / <code>127.0.0.1</code> — proxy listen address.</td></tr>
+          <tr><td><code>TOKENMETER_UPSTREAM_URL</code></td><td><code>https://openrouter.ai/api/v1</code> — HTTPS OpenAI-compatible upstream endpoint.</td></tr>
+          <tr><td><code>TOKENMETER_HOME</code></td><td><code>~/.tokenmeter</code> — directory storing <code>router-tiers.json</code>, <code>budget-ledger.json</code>, <code>response-cache.json</code>, <code>response-cache-py.json</code>, and <code>usage-log.jsonl</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>5. Node.js &amp; Python SDK usage</h2>
+    <div class="code-block"><div class="code-head"><span>Python 3.10+ stdlib CLI (zero pip install)</span></div>
+      <pre>python3 router/smart_llm_router.py --doctor
+python3 router/smart_llm_router.py --sync
+python3 router/smart_llm_router.py --classify "Extract JSON invoice fields"</pre>
+    </div>
+    <p>Programmatic entrypoints: Node exports <code>SmartLlmRouter</code> (<code>complete()</code>, <code>completeStream()</code>), <code>loadTiers()</code>, <code>syncLiveTiers()</code>, <code>classifyWorkload()</code>, <code>buildCacheFriendlyMessages()</code>, and <code>computeCostUsd()</code> with TypeScript types in <code>router/smart-llm-router.d.ts</code>. Python exports <code>SmartLLMRouter</code> (<code>complete()</code>, <code>stream()</code>), <code>load_tiers()</code>, <code>sync_live_tiers()</code>, and <code>classify_workload()</code>.</p>
+
+    <h2>6. CSV / JSONL log auditor &amp; accepted columns</h2>
+    <div class="code-block"><div class="code-head"><span>Generate standalone light-paper HTML report</span></div>
+      <pre>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html --days 30
 node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre>
     </div>
-    <p>Reads OpenRouter CSV exports, generic CSVs, OpenAI/LiteLLM JSONL logs, and proxy logs. Quantifies recoverable USD across tier routing, prefix caching, batch pricing, and exact duplicate prompts.</p>
+    <p>Accepts CSV (header aliases: <code>model</code>/<code>model_name</code>/<code>model_id</code>, <code>tokens_prompt</code>/<code>prompt_tokens</code>/<code>input_tokens</code>, <code>tokens_completion</code>/<code>completion_tokens</code>/<code>output_tokens</code>, <code>cached_tokens</code>/<code>cache_read_tokens</code>, <code>cost_total</code>/<code>costUsd</code>/<code>cost</code>, <code>app_name</code>/<code>task</code>/<code>task_type</code>, <code>async_eligible</code>), JSON arrays, and JSONL logs. Models 4 savings levers: tier routing, prefix prompt caching (<code>&gt;=2,000</code> input tokens with 0 cache hits), async batch pricing (50%), and SHA-256 duplicate exact prompts.</p>
 
-    <h2>5. Common fixes</h2>
+    <h2>7. Daily routing feed &amp; troubleshooting</h2>
     <ul>
-      <li><strong><code>Daily/Monthly budget exceeded</code>:</strong> Check or reset <code>~/.tokenmeter/budget-ledger.json</code>, or raise <code>dailyBudgetUsd</code> / <code>monthlyBudgetUsd</code>.</li>
-      <li><strong><code>Proxy refused non-loopback bind</code>:</strong> Keep <code>127.0.0.1</code> for local apps, or set <code>TOKENMETER_PROXY_TOKEN</code> before binding to <code>0.0.0.0</code>.</li>
-      <li><strong><code>Offline / cloud sync failed</code>:</strong> The router continues on <code>router/bundled-tiers.json</code>. Run <code>node cli/tokenmeter.mjs doctor</code> to verify HTTPS access.</li>
+      <li><strong>Cloud feed (02:15 UTC daily):</strong> <a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}"><code>/api/router-tiers.json</code></a> and <a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}"><code>/api/kit-manifest.json</code></a> (24h local cache TTL, automatic fallback to <code>router/bundled-tiers.json</code> when offline).</li>
+      <li><strong><code>Daily/Monthly budget exceeded</code>:</strong> Check or reset <code>~/.tokenmeter/budget-ledger.json</code>, or raise <code>TOKENMETER_DAILY_BUDGET_USD</code> / <code>TOKENMETER_MONTHLY_BUDGET_USD</code>.</li>
+      <li><strong><code>Refusing to bind non-loopback address</code>:</strong> Keep default <code>127.0.0.1</code> for local apps, or set <code>TOKENMETER_PROXY_TOKEN</code> before passing <code>--host 0.0.0.0</code>.</li>
       <li><strong>Lost download or receipt:</strong> Invoices, VAT receipts, and ZIP re-downloads are served directly by Gumroad using your purchase email.</li>
     </ul>
     <p>Security policy and private bug reporting: <a href="${escapeHtml(ctx.urlFor('/security/'))}">Security &amp; payments</a>.</p>
@@ -1069,7 +1109,7 @@ node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre
 
   return renderLayout({
     title: 'Documentation — Local router & log auditor',
-    description: 'Setup steps for the localhost:8787 OpenAI-compatible proxy, daily routing sync, and CSV/JSONL log auditor.',
+    description: 'Exact CLI flags, localhost:8787 proxy routes, virtual models, env vars, Python stdlib SDK, and CSV/JSONL auditor reference for TokenMeter v2.0.',
     canonicalPath: '/docs/',
     activeNav: 'docs',
     bodyHtml,
@@ -1126,28 +1166,35 @@ function renderProKitPage(ctx) {
         <button class="btn btn-secondary btn-sm" type="button" id="la-run-btn">Analyze log</button>
         <span class="text-dim" style="font-size:0.8125rem;" id="la-status">Free browser limit: first 20 rows.</span>
       </div>
-      <textarea class="prompt-box" id="la-input" style="min-block-size:112px;" placeholder="timestamp,model,prompt_tokens,completion_tokens,cached_tokens,task_type&#10;2026-12-27T08:00:00Z,anthropic/claude-opus-5.6,1400,120,0,classify"></textarea>
+      <textarea class="prompt-box" id="la-input" style="min-block-size:112px;" placeholder="model,tokens_prompt,tokens_completion,cached_tokens,cost_total,app_name,async_eligible&#10;anthropic/claude-opus-5.6,4500,620,0,0.0304,classify_support,false"></textarea>
       <div id="la-results" style="margin-block-start:14px;"></div>
     </section>
 
     <h2>When you should not buy this</h2>
     <p>If your app spends under <strong>$40/month</strong> on LLM APIs, stay on a single model and one SDK call. Routing adds a moving part that is not worth maintaining until wasted frontier calls or runaway loops actually show up on your invoice.</p>
 
-    <h2>What is in the 17-file archive</h2>
+    <h2>Exact 17-file archive manifest</h2>
     <div class="table-wrap" style="margin-top:12px;">
       <table>
-        <thead><tr><th>Module path</th><th>What it does</th></tr></thead>
+        <thead><tr><th>File path</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>Local OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE streaming, <code>/dashboard</code>)</td></tr>
-          <tr><td><code>router/smart-llm-router.mjs</code> + <code>.d.ts</code></td><td>Node.js ESM + TypeScript 6-tier router, USD budget cap &amp; SHA-256 response cache</td></tr>
-          <tr><td><code>router/smart_llm_router.py</code></td><td>Python 3.10+ stdlib HTTPS router with <code>complete()</code>, <code>stream()</code> &amp; CLI</td></tr>
+          <tr><td><code>README.md</code></td><td>Quick start, CLI reference, env vars, and cloud sync guide</td></tr>
+          <tr><td><code>LICENSE</code></td><td>MIT license (unlimited commercial use)</td></tr>
+          <tr><td><code>Dockerfile</code></td><td>Zero-dependency Node.js container image for the smart proxy</td></tr>
+          <tr><td><code>docker-compose.yml</code></td><td>Auth-protected loopback compose stack with persistent state volume</td></tr>
+          <tr><td><code>cli/tokenmeter.mjs</code></td><td>Unified CLI: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
+          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE, <code>/dashboard</code>)</td></tr>
+          <tr><td><code>router/smart-llm-router.mjs</code></td><td>Node.js ESM 6-tier router, USD budget cap &amp; SHA-256 response cache</td></tr>
+          <tr><td><code>router/smart-llm-router.d.ts</code></td><td>TypeScript declarations for <code>smart-llm-router.mjs</code></td></tr>
+          <tr><td><code>router/smart_llm_router.py</code></td><td>Python 3.10+ stdlib HTTPS router (<code>--doctor</code>, <code>--sync</code>, <code>--classify</code>)</td></tr>
           <tr><td><code>router/bundled-tiers.json</code></td><td>Offline 6-tier routing table + ${ctx.totalModels} live prices (auto-syncs every 24h)</td></tr>
-          <tr><td><code>auditor/finops-log-auditor.mjs</code></td><td>Unlimited OpenRouter CSV / JSONL parser writing standalone HTML audit reports</td></tr>
-          <tr><td><code>cli/tokenmeter.mjs</code></td><td>CLI commands: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
+          <tr><td><code>auditor/finops-log-auditor.mjs</code></td><td>Unlimited CSV / JSON / JSONL parser writing standalone HTML reports</td></tr>
+          <tr><td><code>auditor/sample-openrouter.csv</code></td><td>25-row sample OpenRouter CSV export matching auditor headers</td></tr>
+          <tr><td><code>auditor/sample-usage.jsonl</code></td><td>Sample JSONL usage log for testing CLI audits offline</td></tr>
           <tr><td><code>spreadsheets/ai-saas-unit-economics-formulas.csv</code></td><td>Excel/Sheets unit-economics formulas with power-user stress test</td></tr>
+          <tr><td><code>spreadsheets/FORMULA_GUIDE.md</code></td><td>Formula documentation for customizing pricing and margin assumptions</td></tr>
           <tr><td><code>prompts/20-token-compression-patterns.md</code></td><td>20 concrete before/after prompt &amp; JSON compression examples</td></tr>
-          <tr><td><code>tests/run-kit-tests.mjs</code></td><td>End-to-end offline tests across Node, proxy, cache, auditor &amp; Python</td></tr>
-          <tr><td><code>Dockerfile</code> + <code>docker-compose.yml</code></td><td>Auth-protected container setup for shared team deployments</td></tr>
+          <tr><td><code>tests/run-kit-tests.mjs</code></td><td>Offline end-to-end test suite across Node, proxy, cache, auditor &amp; Python</td></tr>
         </tbody>
       </table>
     </div>

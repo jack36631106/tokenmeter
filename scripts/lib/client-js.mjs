@@ -167,35 +167,9 @@ export const CLIENT_JS = `(() => {
     }
   }
 
-  // Theme switcher (light paper / warm obsidian dark)
-  const themeBtn = document.querySelector('[data-theme-toggle]');
-  const rootEl = document.documentElement;
-  const sysDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const currentTheme = () => rootEl.dataset.theme || (sysDark() ? 'dark' : 'light');
-  const syncThemeLabel = () => {
-    if (!themeBtn) return;
-    themeBtn.textContent = currentTheme() === 'dark' ? 'Light' : 'Dark';
-  };
-  const applyThemeInstant = (theme) => {
-    rootEl.classList.add('theme-switching');
-    rootEl.dataset.theme = theme;
-    syncThemeLabel();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      rootEl.classList.remove('theme-switching');
-    }));
-  };
-  try {
-    const saved = localStorage.getItem('tm-theme');
-    if (saved === 'light' || saved === 'dark') applyThemeInstant(saved);
-  } catch { /* ignore storage errors */ }
-  syncThemeLabel();
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const next = currentTheme() === 'dark' ? 'light' : 'dark';
-      applyThemeInstant(next);
-      try { localStorage.setItem('tm-theme', next); } catch { /* ignore */ }
-    });
-  }
+  // Light-only site: purge any legacy theme preference
+  delete document.documentElement.dataset.theme;
+  try { localStorage.removeItem('tm-theme'); } catch { /* ignore storage errors */ }
 
   // Mobile menu
   const menuBtn = document.querySelector('[data-menu-toggle]');
@@ -276,16 +250,26 @@ export const CLIENT_JS = `(() => {
       + 'Routing ' + splitPct + '% of routine turns to <strong>' + esc(fastName) + '</strong> drops the estimate to <strong class="text-signal">' + fmtUsd(opts.monthlyRouted || 0) + '/mo</strong>'
       + (saved > 0 ? ' (saving ' + fmtUsd(saved) + '/mo, ' + fmtUsd(saved * 12) + '/yr).' : '.');
 
-    gateConfig.textContent = JSON.stringify({
-      proxy: 'http://127.0.0.1:8787/v1',
-      mode: '2-tier-preview',
-      defaultModel: baseId,
-      fastTier: { model: fastId, targetTrafficPct: splitPct },
-      hardDailyCapUsd: '[LOCKED — included in $19 local kit]',
-      sixTierClassifier: '[LOCKED — cheap / balanced / coding / vision / long_context / frontier]',
-      providerFailover: '[LOCKED — 3-deep automatic retry + SHA-256 response cache]',
-      unlimitedLogAudit: '[LOCKED — node cli/tokenmeter.mjs audit usage.csv --html report.html]',
-    }, null, 2);
+    const dailyCap = Math.max(5, Math.ceil(((opts.monthlyRouted || 30) / 30) * 1.3));
+    const monthlyCap = Math.max(25, Math.ceil((opts.monthlyRouted || 30) * 1.25));
+
+    gateConfig.textContent = [
+      '# 1) Start TokenMeter local proxy (zero npm install)',
+      'export OPENROUTER_API_KEY="your-key"',
+      'export TOKENMETER_DAILY_BUDGET_USD="' + dailyCap + '"',
+      'export TOKENMETER_MONTHLY_BUDGET_USD="' + monthlyCap + '"',
+      'node cli/tokenmeter.mjs proxy --port 8787',
+      '',
+      '# 2) Point any OpenAI SDK at localhost:8787/v1',
+      'import OpenAI from "openai";',
+      'const client = new OpenAI({ baseURL: "http://127.0.0.1:8787/v1", apiKey: "local" });',
+      'const res = await client.chat.completions.create({',
+      '  model: "auto", // or tokenmeter/cheap | tokenmeter/coding | tokenmeter/frontier',
+      '  messages: [{ role: "user", content: "Classify ticket: refund request" }],',
+      '});',
+      '',
+      '# Routine turns target fast tier (' + fastName + ') · hard turns stay on ' + baseName,
+    ].join('\\n');
 
     gateBasicText = (opts.summaryLines || [
       'TokenMeter 2-tier estimate',
@@ -1945,17 +1929,21 @@ export const CLIENT_JS = `(() => {
     const frontierFallback = PAGE_DATA.frontierModel || { id: 'anthropic/claude-opus-5.6', name: 'Frontier', in: 4, out: 20 };
 
     const buildSampleLog = () => {
-      const lines = ['timestamp,model,prompt_tokens,completion_tokens,cached_tokens,task_type'];
-      const tasks = ['classify', 'extract_json', 'faq_reply', 'summarize', 'debug_code', 'arch_review', 'classify', 'triage', 'extract_json'];
+      const lines = ['model,tokens_prompt,tokens_completion,cached_tokens,cost_total,app_name,async_eligible'];
+      const apps = ['classify_support', 'extract_receipt', 'tag_emails', 'summarize_ticket', 'coding_agent', 'architecture_review', 'translate_docs', 'sentiment_batch', 'route_classifier'];
       for (let i = 0; i < 45; i++) {
-        const t = tasks[i % tasks.length];
-        const model = i % 5 === 0 ? frontierFallback.id : (i % 3 === 0 ? 'openai/gpt-6.3-astra' : frontierFallback.id);
-        const promptTok = t === 'debug_code' || t === 'arch_review' ? 6800 + (i % 4) * 900 : 1250 + (i % 5) * 320;
-        const outTok = t === 'classify' || t === 'triage' ? 95 : (t === 'extract_json' ? 210 : 540);
-        const cached = i % 4 === 0 ? Math.round(promptTok * 0.6) : 0;
-        const hr = String(8 + (i % 12)).padStart(2, '0');
-        const mn = String((i * 7) % 60).padStart(2, '0');
-        lines.push('2026-12-27T' + hr + ':' + mn + ':00Z,' + model + ',' + promptTok + ',' + outTok + ',' + cached + ',' + t);
+        const app = apps[i % apps.length];
+        const model = app === 'route_classifier'
+          ? cheapTarget.id
+          : (i % 3 === 0 ? 'openai/gpt-6.3-astra' : frontierFallback.id);
+        const promptTok = app === 'architecture_review' || app === 'coding_agent' ? 6800 + (i % 4) * 900 : 2100 + (i % 5) * 450;
+        const outTok = app === 'classify_support' || app === 'tag_emails' || app === 'sentiment_batch' ? 95 : (app === 'extract_receipt' ? 210 : 540);
+        const cached = app === 'coding_agent' ? Math.round(promptTok * 0.4) : 0;
+        const p = priceMap[model] || { in: frontierFallback.in, out: frontierFallback.out, cache: frontierFallback.in * 0.1 };
+        const cacheRate = p.cache !== null && p.cache !== undefined ? Math.min(p.cache, p.in) : p.in;
+        const cost = ((promptTok - cached) * p.in + cached * cacheRate + outTok * p.out) / 1e6;
+        const asyncEl = /extract|tag|summarize|translate|sentiment/.test(app) ? 'true' : 'false';
+        lines.push(model + ',' + promptTok + ',' + outTok + ',' + cached + ',' + cost.toFixed(4) + ',' + app + ',' + asyncEl);
       }
       return lines.join('\\n');
     };
@@ -1971,33 +1959,39 @@ export const CLIENT_JS = `(() => {
           try {
             const obj = JSON.parse(line);
             records.push({
-              model: String(obj.model || frontierFallback.id),
-              inTok: Number(obj.prompt_tokens ?? obj.input_tokens ?? obj.usage?.prompt_tokens ?? 1000) || 0,
-              outTok: Number(obj.completion_tokens ?? obj.output_tokens ?? obj.usage?.completion_tokens ?? 250) || 0,
-              cachedTok: Number(obj.cached_tokens ?? obj.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
-              task: String(obj.task_type || obj.task || 'request'),
+              model: String(obj.model || obj.model_name || obj.model_id || frontierFallback.id),
+              inTok: Number(obj.inputTokens ?? obj.tokens_prompt ?? obj.prompt_tokens ?? obj.input_tokens ?? obj.usage?.prompt_tokens ?? 1000) || 0,
+              outTok: Number(obj.outputTokens ?? obj.tokens_completion ?? obj.completion_tokens ?? obj.output_tokens ?? obj.usage?.completion_tokens ?? 250) || 0,
+              cachedTok: Number(obj.cachedTokens ?? obj.cached_tokens ?? obj.cache_read_tokens ?? obj.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+              costUsd: obj.costUsd !== undefined ? Number(obj.costUsd) : (obj.cost_total !== undefined ? Number(obj.cost_total) : null),
+              task: String(obj.task || obj.task_type || obj.app_name || obj.app || obj.endpoint || 'general'),
+              asyncEligible: String(obj.asyncEligible ?? obj.async_eligible ?? obj.batch_eligible ?? 'false').toLowerCase() === 'true',
             });
           } catch { /* skip malformed line */ }
         }
         return records;
       }
-      // CSV path
       const headers = lines[0].toLowerCase().split(',').map((h) => h.trim().replace(/^"|"$/g, ''));
-      const idxModel = headers.findIndex((h) => h.includes('model'));
-      const idxIn = headers.findIndex((h) => h.includes('prompt') || h.includes('input') || h.includes('tokens_in'));
-      const idxOut = headers.findIndex((h) => h.includes('completion') || h.includes('output') || h.includes('tokens_out'));
-      const idxCache = headers.findIndex((h) => h.includes('cache'));
-      const idxTask = headers.findIndex((h) => h.includes('task') || h.includes('type'));
+      const find = (...names) => headers.findIndex((h) => names.includes(h));
+      const idxModel = find('model', 'model_name', 'model_id');
+      const idxIn = find('tokens_prompt', 'prompt_tokens', 'input_tokens', 'inputtokens', 'prompttokens');
+      const idxOut = find('tokens_completion', 'completion_tokens', 'output_tokens', 'outputtokens', 'completiontokens');
+      const idxCache = find('cached_tokens', 'cache_read_tokens', 'prompt_tokens_cached', 'cachedtokens');
+      const idxCost = find('cost_total', 'costusd', 'cost', 'total_cost', 'usage_usd');
+      const idxTask = find('app_name', 'task', 'task_type', 'app', 'endpoint', 'route', 'tag');
+      const idxAsync = find('async_eligible', 'asynceligible', 'batch_eligible');
       const start = idxModel !== -1 || idxIn !== -1 ? 1 : 0;
       for (let i = start; i < lines.length; i++) {
         const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
         if (cols.length < 3) continue;
         records.push({
-          model: idxModel !== -1 ? (cols[idxModel] || frontierFallback.id) : (cols[1] || frontierFallback.id),
-          inTok: Number(idxIn !== -1 ? cols[idxIn] : cols[2]) || 0,
-          outTok: Number(idxOut !== -1 ? cols[idxOut] : cols[3]) || 0,
-          cachedTok: Number(idxCache !== -1 ? cols[idxCache] : (cols[4] || 0)) || 0,
-          task: idxTask !== -1 ? (cols[idxTask] || 'request') : (cols[5] || 'request'),
+          model: idxModel !== -1 ? (cols[idxModel] || frontierFallback.id) : (cols[0] || frontierFallback.id),
+          inTok: Number(idxIn !== -1 ? cols[idxIn] : cols[1]) || 0,
+          outTok: Number(idxOut !== -1 ? cols[idxOut] : cols[2]) || 0,
+          cachedTok: Number(idxCache !== -1 ? cols[idxCache] : (cols[3] || 0)) || 0,
+          costUsd: idxCost !== -1 && cols[idxCost] !== '' ? Number(cols[idxCost]) : null,
+          task: idxTask !== -1 ? (cols[idxTask] || 'general') : 'general',
+          asyncEligible: idxAsync !== -1 && String(cols[idxAsync] || '').toLowerCase() === 'true',
         });
       }
       return records;
@@ -2020,35 +2014,43 @@ export const CLIENT_JS = `(() => {
       let spend = 0;
       let routeSave = 0;
       let cacheSave = 0;
+      let batchSave = 0;
       const flagged = [];
       for (const r of slice) {
         const p = priceMap[r.model] || { in: frontierFallback.in, out: frontierFallback.out, cache: frontierFallback.in * 0.1 };
         const uncachedIn = Math.max(0, r.inTok - r.cachedTok);
-        const cacheRate = p.cache !== null && p.cache !== undefined ? Math.min(p.cache, p.in) : p.in * 0.5;
-        const cost = (uncachedIn * p.in + r.cachedTok * cacheRate + r.outTok * p.out) / 1e6;
+        const cacheRate = p.cache !== null && p.cache !== undefined ? Math.min(p.cache, p.in) : p.in;
+        const computedCost = (uncachedIn * p.in + r.cachedTok * cacheRate + r.outTok * p.out) / 1e6;
+        const cost = Number.isFinite(r.costUsd) ? r.costUsd : computedCost;
         spend += cost;
 
-        const isRoutine = /classif|extract|triage|faq|tag|summar|route/i.test(r.task) || (r.outTok <= 260 && r.inTok <= 3000);
-        const isFrontier = (p.in * 3 + p.out) / 4 >= 1.5;
+        const isSimple = /(classify|extract|tag|summarize|route|moderation|sentiment|translate|label|parse)/i.test(r.task);
         let recSave = 0;
         let reason = '';
-        if (isRoutine && isFrontier) {
+        if (isSimple) {
           const fastCost = (r.inTok * cheapTarget.in + r.outTok * cheapTarget.out) / 1e6;
-          recSave = Math.max(0, cost - fastCost);
-          routeSave += recSave;
-          reason = 'Route to fast tier (' + cheapTarget.name + ')';
-        } else if (r.cachedTok === 0 && r.inTok >= 1024 && p.cache !== null && p.cache < p.in) {
-          const cSave = (r.inTok * 0.65 * (p.in - p.cache)) / 1e6;
+          if (cost > fastCost) {
+            recSave = cost - fastCost;
+            routeSave += recSave;
+            reason = 'Tier routing -> ' + cheapTarget.name;
+          }
+        }
+        if (r.inTok >= 2000 && r.cachedTok === 0) {
+          const cSave = cost * 0.35;
           cacheSave += cSave;
-          recSave = cSave;
-          reason = 'Uncached >=1,024-tok prefix';
+          if (!reason) { recSave = cSave; reason = 'Uncached >=2K-tok prefix'; }
+        }
+        if (r.asyncEligible) {
+          const bSave = cost * 0.5;
+          batchSave += bSave;
+          if (!reason) { recSave = bSave; reason = 'Batch API eligible (50%)'; }
         }
         if (recSave > 0 && flagged.length < 6) {
           flagged.push({ model: r.model, task: r.task, cost, recSave, reason });
         }
       }
 
-      const totalRecover = Math.min(spend * 0.92, routeSave + cacheSave);
+      const totalRecover = Math.min(spend * 0.85, routeSave + cacheSave * 0.5 + batchSave * 0.5);
       const scale30 = 30;
       const runRate = spend * scale30;
       const save30 = totalRecover * scale30;
@@ -2057,9 +2059,9 @@ export const CLIENT_JS = `(() => {
       const gateHtml = lockedCount > 0
         ? '<div class="gate-lock-bar">'
           + '<div><h3>' + lockedCount + ' more log rows locked in browser preview</h3>'
-          + '<p>Run <code>node cli/tokenmeter.mjs audit your-log.csv --html report.html</code> locally for unlimited rows, duplicate-query detection, standalone HTML reports, and the <code>localhost:8787</code> auto-router with a hard USD cap.</p></div>'
+          + '<p>Run <code>node cli/tokenmeter.mjs audit your-log.csv --html report.html</code> locally for unlimited rows, SHA-256 duplicate detection, standalone HTML reports, and the <code>localhost:8787</code> auto-router with a hard USD cap.</p></div>'
           + (PAGE_DATA.checkoutUrl
-              ? '<a class="btn btn-primary btn-sm" href="' + esc(PAGE_DATA.checkoutUrl) + '" target="_blank" rel="noopener noreferrer" data-verified-external="1">Unlock local kit (' + esc(PAGE_DATA.priceDisplay || '$19') + ')</a>'
+              ? '<a class="btn btn-primary btn-sm" href="' + esc(PAGE_DATA.checkoutUrl) + '" target="_blank" rel="noopener noreferrer" data-verified-external="1">Get local kit (' + esc(PAGE_DATA.priceDisplay || '$19') + ')</a>'
               : '<a class="btn btn-primary btn-sm" href="' + u('/docs/') + '">Read setup docs</a>')
           + '</div>'
         : '';
@@ -2074,7 +2076,7 @@ export const CLIENT_JS = `(() => {
       laResults.innerHTML = '<div class="result-grid">'
         + '<div class="result-box"><div class="result-k">Rows audited</div><div class="result-v">' + slice.length + ' / ' + all.length + '</div><div class="result-s">Processed locally in browser</div></div>'
         + '<div class="result-box"><div class="result-k">Sample spend (×30/mo)</div><div class="result-v">' + fmtUsd(spend) + '</div><div class="result-s">' + fmtUsd(runRate) + ' projected / mo</div></div>'
-        + '<div class="result-box highlight"><div class="result-k">Recoverable (' + cutPct + '%)</div><div class="result-v">' + fmtUsd(totalRecover) + '</div><div class="result-s">' + fmtUsd(save30) + '/mo at this daily rate</div></div>'
+        + '<div class="result-box highlight"><div class="result-k">Recoverable (' + cutPct + '%)</div><div class="result-v">' + fmtUsd(totalRecover) + '</div><div class="result-s">' + fmtUsd(save30) + '/mo (routing ' + fmtUsd(routeSave) + ' · cache ' + fmtUsd(cacheSave) + ' · batch ' + fmtUsd(batchSave) + ')</div></div>'
         + '</div>'
         + tableHtml
         + gateHtml;
