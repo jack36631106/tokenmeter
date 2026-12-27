@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 
 import {
   escapeHtml,
-  safeJsonInline,
   formatPer1M,
   formatContext,
   formatNumber,
@@ -13,6 +12,11 @@ import {
   createUrlHelpers,
   formatDateShort,
 } from './lib/utils.mjs';
+import {
+  validateMonetizationConfig,
+  computeSriSha384,
+  buildCspPolicy,
+} from './lib/security.mjs';
 import { SITE_CSS, FAVICON_SVG } from './lib/styles.mjs';
 import { CLIENT_JS } from './lib/client-js.mjs';
 import {
@@ -59,7 +63,11 @@ const MAJOR_PROVIDERS = new Set([
 ]);
 
 async function writeOut(relPath, content) {
-  const full = path.join(DIST, relPath);
+  const distRoot = path.resolve(DIST) + path.sep;
+  const full = path.resolve(DIST, relPath);
+  if (!full.startsWith(distRoot)) {
+    throw new Error(`[security] Blocked path traversal attempt: ${relPath}`);
+  }
   await fs.mkdir(path.dirname(full), { recursive: true });
   await fs.writeFile(full, content, 'utf8');
 }
@@ -284,7 +292,7 @@ function renderHomepage(ctx, topPairs) {
     activeNav: 'home',
     bodyHtml,
     ctx,
-    extraScript: `<script>window.__TM_HERO_MODELS__=${safeJsonInline(heroSlim)};</script>`,
+    pageData: { heroModels: heroSlim },
     jsonLd: [
       {
         '@context': 'https://schema.org',
@@ -530,7 +538,7 @@ console.log(res.choices[0].message.content);`;
     activeNav: 'models',
     bodyHtml,
     ctx,
-    extraScript: `<script>window.__TM_MODEL__=${safeJsonInline(modelSlim)};window.__TM_ALTS__=${safeJsonInline(altsSlim)};</script>`,
+    pageData: { model: modelSlim, alts: altsSlim },
     jsonLd: [
       {
         '@context': 'https://schema.org',
@@ -569,7 +577,7 @@ function renderProKitPage(ctx) {
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           ${
             hasCheckout
-              ? `<a class="btn btn-emerald" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer">Buy Pro Kit (${escapeHtml(pk.priceDisplay || '$19')})</a>`
+              ? `<a class="btn btn-emerald" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit (${escapeHtml(pk.priceDisplay || '$19')})</a>`
               : `<a class="btn btn-emerald" href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Download Live CSV</a>
                  <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/api/models.json'))}">Live JSON API</a>`
           }
@@ -778,6 +786,41 @@ function generateLlmsTxt(ctx) {
   return lines.join('\n') + '\n';
 }
 
+function renderSecurityPage(ctx) {
+  const bodyHtml = `<div class="container prose">
+    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Security & Payment Safety' }], ctx.urlFor)}
+    <h1>Security Architecture &amp; Payment Safety</h1>
+    <p>TokenMeter is engineered with a zero-attack-surface static architecture designed so neither visitor browsers nor payment flows can be compromised through our site.</p>
+    <h2>1. Zero Card Data &amp; PCI-DSS Hosted Checkout Isolation</h2>
+    <ul>
+      <li><strong>No Backend / No Database:</strong> TokenMeter has zero servers, zero databases, zero user passwords, and zero session cookies to breach.</li>
+      <li><strong>Strict Hosted Checkout:</strong> Purchases are never processed on this domain. Checkout buttons redirect exclusively to approved PCI-DSS Level 1 processors (Stripe, Gumroad, Lemon Squeezy, Mianbaoduo, Xiaobot) over HTTPS.</li>
+      <li><strong>Anti-Hijacking Domain Allowlist:</strong> Every payment and partner URL is strictly validated against <code>config/security-policy.json</code> at build time, in CI/CD security gates, and again on click inside the browser (blocking non-HTTPS links, embedded credentials, IP literals, and Punycode homographs).</li>
+    </ul>
+    <h2>2. Browser Exploit Lockdown</h2>
+    <ul>
+      <li><strong>Strict Content Security Policy (CSP):</strong> Every page enforces <code>script-src 'self'</code>, <code>object-src 'none'</code>, <code>base-uri 'self'</code>, and <code>form-action 'none'</code> with zero inline executable JavaScript.</li>
+      <li><strong>Subresource Integrity (SRI):</strong> All CSS and JS assets carry cryptographic <code>sha384-</code> integrity hashes verified by the browser and our CI audit gate.</li>
+      <li><strong>XSS &amp; Formula Injection Defense:</strong> All upstream model metadata is stripped of HTML/control characters during ingestion, and CSV exports neutralize spreadsheet formula prefixes.</li>
+    </ul>
+    <h2>3. Supply-Chain &amp; CI/CD Hardening</h2>
+    <ul>
+      <li><strong>Immutable Action Pinning:</strong> GitHub Actions workflows are pinned to verified 40-character commit SHAs with <code>persist-credentials: false</code> and least-privilege permissions.</li>
+      <li><strong>Automated Security Gate:</strong> Every build runs <code>scripts/security-audit.mjs</code> checking secrets, CSP, SRI, inline JS, private asset isolation, and payment link policy before publishing.</li>
+    </ul>
+    <h2>Report a Vulnerability</h2>
+    <p>If you discover a security issue, please submit a private report via <a href="https://github.com/jack36631106/tokenmeter/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Private Vulnerability Reporting</a>. Machine-readable policy: <a href="${escapeHtml(ctx.urlFor('/.well-known/security.txt'))}">/.well-known/security.txt</a>.</p>
+  </div>`;
+
+  return renderLayout({
+    title: 'Security & Payment Safety',
+    description: 'How TokenMeter protects users and payment flows with hosted checkout isolation, strict CSP, SHA-384 SRI, payment allowlisting, and pinned CI/CD security gates.',
+    canonicalPath: '/security/',
+    bodyHtml,
+    ctx,
+  });
+}
+
 function generateSitemap(sitemapPaths, ctx) {
   const lastmod = ctx.updatedAt.slice(0, 10);
   const urls = sitemapPaths
@@ -790,12 +833,24 @@ function generateSitemap(sitemapPaths, ctx) {
 }
 
 async function main() {
-  const [siteConfig, monetization, gpuBenchmarks, snapshot] = await Promise.all([
+  const [siteConfig, monetization, securityPolicy, gpuBenchmarks, snapshot] = await Promise.all([
     fs.readFile(path.join(ROOT, 'config', 'site.json'), 'utf8').then(JSON.parse),
     fs.readFile(path.join(ROOT, 'config', 'monetization.json'), 'utf8').then(JSON.parse),
+    fs.readFile(path.join(ROOT, 'config', 'security-policy.json'), 'utf8').then(JSON.parse),
     fs.readFile(path.join(ROOT, 'data', 'gpu-benchmarks.json'), 'utf8').then(JSON.parse),
     fs.readFile(path.join(ROOT, 'data', 'models-snapshot.json'), 'utf8').then(JSON.parse),
   ]);
+
+  // Enforce payment & affiliate HTTPS allowlist policy before generating a single page
+  validateMonetizationConfig(monetization, securityPolicy);
+
+  const sriCss = computeSriSha384(SITE_CSS);
+  const sriJs = computeSriSha384(CLIENT_JS);
+  const cspPolicy = buildCspPolicy(monetization);
+  const allowedExternalHosts = [
+    ...(securityPolicy.allowedCheckoutDomains || []),
+    ...(securityPolicy.allowedAffiliateDomains || []),
+  ];
 
   const { urlFor, fullUrlFor, basePath } = createUrlHelpers(siteConfig);
   const models = snapshot.models || [];
@@ -813,6 +868,10 @@ async function main() {
     basePath,
     urlFor,
     fullUrlFor,
+    sriCss,
+    sriJs,
+    cspPolicy,
+    allowedExternalHosts,
   };
 
   // Clean dist/
@@ -831,6 +890,15 @@ async function main() {
   await writeOut(
     'robots.txt',
     `User-agent: *\nAllow: /\nSitemap: ${fullUrlFor('/sitemap.xml')}\n`
+  );
+  await writeOut(
+    '.well-known/security.txt',
+    [
+      'Contact: https://github.com/jack36631106/tokenmeter/security/advisories/new',
+      'Expires: 2027-12-31T23:59:59.000Z',
+      'Preferred-Languages: en, zh',
+      `Canonical: ${fullUrlFor('/.well-known/security.txt')}`,
+    ].join('\n') + '\n'
   );
   if (monetization?.ads?.adsensePublisherLine?.trim()) {
     await writeOut('ads.txt', monetization.ads.adsensePublisherLine.trim() + '\n');
@@ -873,6 +941,8 @@ async function main() {
   sitemapPaths.push('/pro-kit/');
   await writeOut('about/index.html', renderAboutPage(ctx));
   sitemapPaths.push('/about/');
+  await writeOut('security/index.html', renderSecurityPage(ctx));
+  sitemapPaths.push('/security/');
   await writeOut('privacy/index.html', renderPrivacyPage(ctx));
   sitemapPaths.push('/privacy/');
   await writeOut('terms/index.html', renderTermsPage(ctx));

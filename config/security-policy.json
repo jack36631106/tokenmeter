@@ -1,0 +1,21 @@
+{
+  "allowedCheckoutDomains": [
+    "gumroad.com",
+    "lemonsqueezy.com",
+    "buy.stripe.com",
+    "checkout.stripe.com",
+    "mianbaoduo.com",
+    "mbd.pub",
+    "xiaobot.net"
+  ],
+  "allowedAffiliateDomains": [
+    "runpod.io",
+    "vultr.com",
+    "digitalocean.com",
+    "hostinger.com",
+    "impact.com",
+    "pxf.io",
+    "sjv.io",
+    "partnerstack.com"
+  ]
+}

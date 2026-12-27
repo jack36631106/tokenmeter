@@ -1,4 +1,4 @@
-import { escapeHtml, safeJsonInline, shortModelName } from './utils.mjs';
+import { escapeHtml, shortModelName } from './utils.mjs';
 import {
   renderLayout,
   renderBreadcrumbs,
@@ -128,14 +128,14 @@ export function renderCalculatorPage(calc, ctx) {
   const slimVision = slimModels(visionModels.length >= 6 ? visionModels : allTopModels.slice(0, 12));
 
   let mainWidget = '';
-  let extraDataScript = '';
+  let pageData = null;
   let calcDataAttr = '';
   let ctaSection = '';
   let faqs = [];
 
   if (calc.slug === 'rag-chatbot-cost') {
     calcDataAttr = 'rag';
-    extraDataScript = `<script>window.__TM_CALC_MODELS__=${safeJsonInline(slimTop)};</script>`;
+    pageData = { calcModels: slimTop };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><label class="control-label" for="rag-model">Model</label><select id="rag-model">${modelOptions(allTopModels)}</select></div>
@@ -162,7 +162,7 @@ export function renderCalculatorPage(calc, ctx) {
     ];
   } else if (calc.slug === 'ai-coding-agent-cost') {
     calcDataAttr = 'coding';
-    extraDataScript = `<script>window.__TM_CALC_MODELS__=${safeJsonInline(slimTop)};</script>`;
+    pageData = { calcModels: slimTop };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><label class="control-label" for="code-model">Model</label><select id="code-model">${modelOptions(allTopModels)}</select></div>
@@ -187,7 +187,7 @@ export function renderCalculatorPage(calc, ctx) {
     ];
   } else if (calc.slug === 'llm-vram-gpu-calculator') {
     calcDataAttr = 'vram';
-    extraDataScript = `<script>window.__TM_GPUS__=${safeJsonInline(ctx.gpuBenchmarks.gpus)};</script>`;
+    pageData = { gpus: ctx.gpuBenchmarks.gpus };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><div class="control-label"><span>Model Parameters</span><span class="control-value" id="vr-params-val">70B</span></div><input id="vr-params" type="range" min="1" max="671" step="1" value="70" /></div>
@@ -249,7 +249,7 @@ export function renderCalculatorPage(calc, ctx) {
     ];
   } else if (calc.slug === 'prompt-caching-batch-savings') {
     calcDataAttr = 'caching';
-    extraDataScript = `<script>window.__TM_CALC_MODELS__=${safeJsonInline(slimTop)};</script>`;
+    pageData = { calcModels: slimTop };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><label class="control-label" for="pc-model">Model</label><select id="pc-model">${modelOptions(allTopModels)}</select></div>
@@ -274,7 +274,7 @@ export function renderCalculatorPage(calc, ctx) {
     ];
   } else if (calc.slug === 'multimodal-vision-token-cost') {
     calcDataAttr = 'vision';
-    extraDataScript = `<script>window.__TM_CALC_MODELS__=${safeJsonInline(slimVision)};</script>`;
+    pageData = { calcModels: slimVision };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><div class="control-label"><span>Images / Day</span><span class="control-value" id="vis-imgs-val">1,000/day</span></div><input id="vis-imgs" type="range" min="0" max="50000" step="100" value="1000" /></div>
@@ -319,7 +319,7 @@ export function renderCalculatorPage(calc, ctx) {
     ];
   } else if (calc.slug === 'saas-ai-margin-calculator') {
     calcDataAttr = 'saas';
-    extraDataScript = `<script>window.__TM_CALC_MODELS__=${safeJsonInline(slimTop)};</script>`;
+    pageData = { calcModels: slimTop };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
         <div class="control-group"><label class="control-label" for="sm-model">Primary Model</label><select id="sm-model">${modelOptions(allTopModels)}</select></div>
@@ -387,7 +387,7 @@ export function renderCalculatorPage(calc, ctx) {
     activeNav: 'calculators',
     bodyHtml,
     ctx,
-    extraScript: extraDataScript,
+    pageData,
     jsonLd: [
       {
         '@context': 'https://schema.org',

@@ -59,6 +59,18 @@ function round4(n) {
   return Math.round(n * 10000) / 10000;
 }
 
+const MAX_PAYLOAD_BYTES = 15 * 1024 * 1024;
+const VALID_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RESERVED_SLUGS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function stripUnsafeText(raw) {
+  return String(raw ?? '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\x00-\x1F\x7F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function toSlug(raw) {
   return String(raw || '')
     .toLowerCase()
@@ -78,11 +90,11 @@ function formatProvider(providerSlug) {
 
 function cleanDescription(desc) {
   if (!desc) return '';
-  let text = String(desc)
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
+  let text = stripUnsafeText(
+    String(desc)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+  );
   if (text.length > 260) {
     text = text.slice(0, 257).replace(/\s+\S*$/, '') + '...';
   }
@@ -143,7 +155,15 @@ async function main() {
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} ${res.statusText}`);
     }
-    payload = await res.json();
+    const contentLength = Number(res.headers.get('content-length') || 0);
+    if (contentLength > MAX_PAYLOAD_BYTES) {
+      throw new Error(`Upstream payload exceeds ${MAX_PAYLOAD_BYTES} bytes (${contentLength}).`);
+    }
+    const rawText = await res.text();
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_PAYLOAD_BYTES) {
+      throw new Error(`Upstream response body exceeds ${MAX_PAYLOAD_BYTES} bytes.`);
+    }
+    payload = JSON.parse(rawText);
   } catch (err) {
     if (await fileExists(SNAPSHOT_PATH)) {
       console.warn(`[fetch-live-data] Warning: failed to fetch OpenRouter API (${err.message}). Keeping existing snapshot.`);
@@ -197,7 +217,7 @@ async function main() {
     }
 
     const slug = toSlug(id);
-    if (!slug || seenSlugs.has(slug)) continue;
+    if (!slug || slug.length > 120 || RESERVED_SLUGS.has(slug) || !VALID_SLUG_RE.test(slug) || seenSlugs.has(slug)) continue;
     seenSlugs.add(slug);
 
     const [rawProvider] = id.split('/');
@@ -269,10 +289,10 @@ async function main() {
     const maxCompletionTokens = Number(m?.top_provider?.max_completion_tokens || 0);
 
     models.push({
-      id,
+      id: stripUnsafeText(id),
       slug,
-      name: String(m?.name || id).trim(),
-      provider,
+      name: stripUnsafeText(m?.name || id),
+      provider: stripUnsafeText(provider),
       providerSlug,
       created: Number(m?.created || 0),
       description: cleanDescription(m?.description),
@@ -327,6 +347,21 @@ async function main() {
       return;
     }
     throw new Error(`Unexpected OpenRouter payload: only ${models.length} valid models found.`);
+  }
+
+  if (await fileExists(SNAPSHOT_PATH)) {
+    try {
+      const prev = JSON.parse(await fs.readFile(SNAPSHOT_PATH, 'utf8'));
+      const prevCount = Number(prev?.totalModels || 0);
+      if (prevCount >= 100 && models.length < Math.floor(prevCount * 0.5)) {
+        console.warn(
+          `[fetch-live-data] Anti-poisoning guard: upstream returned ${models.length} models vs ${prevCount} previously (>50% drop). Keeping existing snapshot.`
+        );
+        return;
+      }
+    } catch {
+      // Ignore corrupt previous snapshot and overwrite cleanly
+    }
   }
 
   const output = {

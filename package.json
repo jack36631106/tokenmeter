@@ -12,6 +12,7 @@
     "fetch-data": "node scripts/fetch-live-data.mjs",
     "build": "node scripts/build-site.mjs",
     "verify": "node scripts/verify-build.mjs",
+    "audit:security": "node scripts/security-audit.mjs",
     "ping-indexnow": "node scripts/ping-indexnow.mjs",
     "set-monetization": "node scripts/set-monetization.mjs",
     "build-product": "node scripts/build-digital-product.mjs"

@@ -3,6 +3,45 @@ export const CLIENT_JS = `(() => {
 
   const BASE = (document.body.dataset.basePath || '').replace(/\\/+$/, '');
   const u = (p) => BASE + (p.startsWith('/') ? p : '/' + p);
+  const safeSlug = (s) => String(s ?? '').replace(/[^a-z0-9-]/g, '');
+
+  let PAGE_DATA = {};
+  const dataEl = document.getElementById('tm-page-data');
+  if (dataEl && dataEl.textContent) {
+    try {
+      PAGE_DATA = JSON.parse(dataEl.textContent) || {};
+    } catch {
+      PAGE_DATA = {};
+    }
+  }
+
+  const ALLOWED_HOSTS = String(document.body.dataset.allowedHosts || '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+
+  function hostAllowed(hostname) {
+    const h = String(hostname || '').toLowerCase().replace(/\\.$/, '');
+    if (!h || h === 'localhost' || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(h) || h.includes(':')) return false;
+    if (h.split('.').some((part) => part.startsWith('xn--'))) return false;
+    return ALLOWED_HOSTS.some((d) => h === d || h.endsWith('.' + d));
+  }
+
+  // Click-time payment & affiliate anti-hijacking guard
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[data-verified-external]');
+    if (!link) return;
+    try {
+      const target = new URL(link.href);
+      if (target.protocol !== 'https:' || target.username || target.password || !hostAllowed(target.hostname)) {
+        e.preventDefault();
+        showToast('Blocked unverified external payment/partner URL.');
+      }
+    } catch {
+      e.preventDefault();
+      showToast('Blocked invalid external URL.');
+    }
+  });
 
   const fmtUsd = (n) => {
     if (!Number.isFinite(n)) return '—';
@@ -83,8 +122,8 @@ export const CLIENT_JS = `(() => {
 
   // 1) HOMEPAGE HERO MULTI-MODEL CALCULATOR
   const heroCalc = document.getElementById('hero-calc');
-  if (heroCalc && window.__TM_HERO_MODELS__) {
-    const models = window.__TM_HERO_MODELS__;
+  if (heroCalc && Array.isArray(PAGE_DATA.heroModels)) {
+    const models = PAGE_DATA.heroModels;
     const rpd = document.getElementById('hc-rpd');
     const inT = document.getElementById('hc-in');
     const outT = document.getElementById('hc-out');
@@ -129,7 +168,7 @@ export const CLIENT_JS = `(() => {
         const batchBadge = isBatch && r.batchInputPer1M ? ' · Batch' : '';
         return '<div class="bar-item' + (i === 0 ? ' winner' : '') + '">'
           + '<div class="bar-top">'
-          + '<span class="bar-name"><a href="' + u('/models/' + r.slug + '/') + '">' + esc(r.shortName) + '</a>'
+          + '<span class="bar-name"><a href="' + u('/models/' + safeSlug(r.slug) + '/') + '">' + esc(r.shortName) + '</a>'
           + (i === 0 ? '<span class="badge badge-emerald">Lowest Cost</span>' : '')
           + '</span>'
           + '<span class="bar-cost">' + fmtUsd(r.monthly) + '<span style="font-size:0.75rem;color:var(--text-dim);font-weight:500;">/mo</span></span>'
@@ -217,9 +256,9 @@ export const CLIENT_JS = `(() => {
 
   // 3) MODEL DETAIL TCO CALCULATOR
   const modelCalc = document.getElementById('model-tco-calc');
-  if (modelCalc && window.__TM_MODEL__) {
-    const m = window.__TM_MODEL__;
-    const alts = window.__TM_ALTS__ || [];
+  if (modelCalc && PAGE_DATA.model) {
+    const m = PAGE_DATA.model;
+    const alts = PAGE_DATA.alts || [];
     const rpd = document.getElementById('mc-rpd');
     const inT = document.getElementById('mc-in');
     const outT = document.getElementById('mc-out');
@@ -270,7 +309,7 @@ export const CLIENT_JS = `(() => {
           const isCurrent = x.slug === m.slug;
           return '<div class="bar-item' + (idx === 0 ? ' winner' : '') + '">'
             + '<div class="bar-top"><span class="bar-name">'
-            + (isCurrent ? esc(x.shortName) + ' <span class="badge badge-indigo">Current</span>' : '<a href="' + u('/models/' + x.slug + '/') + '">' + esc(x.shortName) + '</a>')
+            + (isCurrent ? esc(x.shortName) + ' <span class="badge badge-indigo">Current</span>' : '<a href="' + u('/models/' + safeSlug(x.slug) + '/') + '">' + esc(x.shortName) + '</a>')
             + '</span><span class="bar-cost">' + fmtUsd(x.cost) + '/mo</span></div>'
             + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
             + '</div>';
@@ -284,8 +323,8 @@ export const CLIENT_JS = `(() => {
 
   // 4) COMPARE HEAD-TO-HEAD CALCULATOR
   const cmpCalc = document.getElementById('compare-calc');
-  if (cmpCalc && window.__TM_PAIR__) {
-    const { a, b } = window.__TM_PAIR__;
+  if (cmpCalc && PAGE_DATA.pair) {
+    const { a, b } = PAGE_DATA.pair;
     const rpd = document.getElementById('cc-rpd');
     const inT = document.getElementById('cc-in');
     const outT = document.getElementById('cc-out');
@@ -323,8 +362,8 @@ export const CLIENT_JS = `(() => {
 
   // 5) COMPARE HUB ANY-2-MODEL PICKER
   const customCmp = document.getElementById('custom-compare-hub');
-  if (customCmp && window.__TM_ALL_MODELS__) {
-    const models = window.__TM_ALL_MODELS__;
+  if (customCmp && Array.isArray(PAGE_DATA.allModels)) {
+    const models = PAGE_DATA.allModels;
     const selA = document.getElementById('pick-a');
     const selB = document.getElementById('pick-b');
     const out = document.getElementById('pick-output');
@@ -353,8 +392,8 @@ export const CLIENT_JS = `(() => {
         + '<div class="result-box"><div class="result-k">Monthly Difference (300K req)</div><div class="result-v">' + fmtUsd(diff) + '</div><div class="result-s">' + esc(winner.shortName) + ' saves ' + pct + '%/mo</div></div>'
         + '</div>'
         + '<div style="display:flex;gap:10px;flex-wrap:wrap;">'
-        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + a.slug + '/') + '">Inspect ' + esc(a.shortName) + '</a>'
-        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + b.slug + '/') + '">Inspect ' + esc(b.shortName) + '</a>'
+        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + safeSlug(a.slug) + '/') + '">Inspect ' + esc(a.shortName) + '</a>'
+        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + safeSlug(b.slug) + '/') + '">Inspect ' + esc(b.shortName) + '</a>'
         + '</div>';
     };
 
@@ -365,8 +404,8 @@ export const CLIENT_JS = `(() => {
 
   // 6) DEDICATED WORKLOAD CALCULATORS
   const calcType = document.body.dataset.calcType || '';
-  if (calcType === 'rag' && window.__TM_CALC_MODELS__) {
-    const models = window.__TM_CALC_MODELS__;
+  if (calcType === 'rag' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
     const sel = document.getElementById('rag-model');
     const convs = document.getElementById('rag-convs');
     const turns = document.getElementById('rag-turns');
@@ -398,8 +437,8 @@ export const CLIENT_JS = `(() => {
     run();
   }
 
-  if (calcType === 'coding' && window.__TM_CALC_MODELS__) {
-    const models = window.__TM_CALC_MODELS__;
+  if (calcType === 'coding' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
     const sel = document.getElementById('code-model');
     const devs = document.getElementById('code-devs');
     const tasks = document.getElementById('code-tasks');
@@ -428,8 +467,8 @@ export const CLIENT_JS = `(() => {
     run();
   }
 
-  if (calcType === 'vram' && window.__TM_GPUS__) {
-    const gpus = window.__TM_GPUS__;
+  if (calcType === 'vram' && Array.isArray(PAGE_DATA.gpus)) {
+    const gpus = PAGE_DATA.gpus;
     const paramsEl = document.getElementById('vr-params');
     const quantEl = document.getElementById('vr-quant');
     const ctxEl = document.getElementById('vr-ctx');
@@ -502,8 +541,8 @@ export const CLIENT_JS = `(() => {
     run();
   }
 
-  if (calcType === 'caching' && window.__TM_CALC_MODELS__) {
-    const models = window.__TM_CALC_MODELS__;
+  if (calcType === 'caching' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
     const sel = document.getElementById('pc-model');
     const rpd = document.getElementById('pc-rpd');
     const prefix = document.getElementById('pc-prefix');
@@ -539,8 +578,8 @@ export const CLIENT_JS = `(() => {
     run();
   }
 
-  if (calcType === 'vision' && window.__TM_CALC_MODELS__) {
-    const models = window.__TM_CALC_MODELS__;
+  if (calcType === 'vision' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
     const imgs = document.getElementById('vis-imgs');
     const res = document.getElementById('vis-res');
     const pdfs = document.getElementById('vis-pdfs');
@@ -567,7 +606,7 @@ export const CLIENT_JS = `(() => {
       bars.innerHTML = rows.slice(0, 8).map((r, i) => {
         const pct = Math.max(4, Math.round((r.cost / maxC) * 100));
         return '<div class="bar-item' + (i === 0 ? ' winner' : '') + '">'
-          + '<div class="bar-top"><span class="bar-name"><a href="' + u('/models/' + r.slug + '/') + '">' + esc(r.shortName) + '</a></span>'
+          + '<div class="bar-top"><span class="bar-name"><a href="' + u('/models/' + safeSlug(r.slug) + '/') + '">' + esc(r.shortName) + '</a></span>'
           + '<span class="bar-cost">' + fmtUsd(r.cost) + '/mo</span></div>'
           + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
           + '</div>';
@@ -600,8 +639,8 @@ export const CLIENT_JS = `(() => {
     run();
   }
 
-  if (calcType === 'saas' && window.__TM_CALC_MODELS__) {
-    const models = window.__TM_CALC_MODELS__;
+  if (calcType === 'saas' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
     const sel = document.getElementById('sm-model');
     const price = document.getElementById('sm-price');
     const users = document.getElementById('sm-users');

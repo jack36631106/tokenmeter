@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-27T10:23:36.257Z",
+  "updatedAt": "2026-12-27T10:37:19.255Z",
   "source": "https://openrouter.ai/api/v1/models",
   "totalModels": 323,
   "models": [
@@ -13019,7 +13019,7 @@
       "provider": "Morph",
       "providerSlug": "morph",
       "created": 1751910858,
-      "description": "Morph's high-accuracy apply model for complex code edits. ~4,500 tokens/sec with 98% accuracy for precise code transformations. The model requires the prompt to be in the following format: <instruction>{instruction}</instruction> <code>{initial_code}</code>...",
+      "description": "Morph's high-accuracy apply model for complex code edits. ~4,500 tokens/sec with 98% accuracy for precise code transformations. The model requires the prompt to be in the following format: {instruction} {initial_code}...",
       "contextLength": 262144,
       "maxCompletionTokens": 131072,
       "isOpenWeight": false,
@@ -13066,7 +13066,7 @@
       "provider": "Morph",
       "providerSlug": "morph",
       "created": 1751910002,
-      "description": "Morph's fastest apply model for code edits. ~10,500 tokens/sec with 96% accuracy for rapid code transformations. The model requires the prompt to be in the following format: <instruction>{instruction}</instruction> <code>{initial_code}</code>...",
+      "description": "Morph's fastest apply model for code edits. ~10,500 tokens/sec with 96% accuracy for rapid code transformations. The model requires the prompt to be in the following format: {instruction} {initial_code} {edit_snippet}...",
       "contextLength": 262144,
       "maxCompletionTokens": 131072,
       "isOpenWeight": false,

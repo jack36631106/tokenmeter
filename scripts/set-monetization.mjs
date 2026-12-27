@@ -2,10 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { validateMonetizationConfig } from './lib/security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const MONETIZATION_PATH = path.join(ROOT, 'config', 'monetization.json');
+const POLICY_PATH = path.join(ROOT, 'config', 'security-policy.json');
 
 function parseArgs(argv) {
   const out = {};
@@ -28,6 +30,7 @@ async function main() {
   }
 
   const cfg = JSON.parse(await fs.readFile(MONETIZATION_PATH, 'utf8'));
+  const policy = JSON.parse(await fs.readFile(POLICY_PATH, 'utf8'));
   let changed = 0;
 
   for (const partner of ['runpod', 'vultr', 'digitalocean', 'hostinger']) {
@@ -66,10 +69,14 @@ async function main() {
     return;
   }
 
+  // Validate against strict HTTPS & payment/affiliate domain allowlist BEFORE writing
+  validateMonetizationConfig(cfg, policy);
+
   await fs.writeFile(MONETIZATION_PATH, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-site.mjs')], { stdio: 'inherit' });
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'verify-build.mjs')], { stdio: 'inherit' });
-  console.log('[set-monetization] Config updated, site rebuilt & verified. Commit and push config/monetization.json to go live!');
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'security-audit.mjs')], { stdio: 'inherit' });
+  console.log('[set-monetization] Config validated, site rebuilt, verified & security-audited. Commit and push config/monetization.json to go live!');
 }
 
 main().catch((err) => {

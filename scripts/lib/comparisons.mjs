@@ -1,6 +1,5 @@
 import {
   escapeHtml,
-  safeJsonInline,
   formatPer1M,
   formatContext,
   shortModelName,
@@ -135,7 +134,7 @@ export function renderCompareHub(pairs, ctx) {
     activeNav: 'compare',
     bodyHtml,
     ctx,
-    extraScript: `<script>window.__TM_ALL_MODELS__=${safeJsonInline(allSlim)};</script>`,
+    pageData: { allModels: allSlim },
   });
 }
 
@@ -267,7 +266,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
     activeNav: 'compare',
     bodyHtml,
     ctx,
-    extraScript: `<script>window.__TM_PAIR__=${safeJsonInline({ a: slimModel(a), b: slimModel(b) })};</script>`,
+    pageData: { pair: { a: slimModel(a), b: slimModel(b) } },
     jsonLd: [makeFaqJsonLd(faqs)],
   });
 }

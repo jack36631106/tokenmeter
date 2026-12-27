@@ -17,7 +17,7 @@ export function renderLayout({
   activeNav = '',
   jsonLd = [],
   ctx,
-  extraScript = '',
+  pageData = null,
 }) {
   const { siteConfig, monetization, urlFor, fullUrlFor, updatedAt, totalModels } = ctx;
   const fullTitle = title.includes(siteConfig.siteName)
@@ -38,13 +38,25 @@ export function renderLayout({
     )
     .join('\n  ');
 
+  const pageDataScript = pageData
+    ? `<script type="application/json" id="tm-page-data">${safeJsonInline(pageData)}</script>`
+    : '';
+
   const navClass = (id) => (activeNav === id ? 'active' : '');
+  const cssIntegrity = ctx.sriCss ? ` integrity="${escapeHtml(ctx.sriCss)}" crossorigin="anonymous"` : '';
+  const jsIntegrity = ctx.sriJs ? ` integrity="${escapeHtml(ctx.sriJs)}" crossorigin="anonymous"` : '';
+  const cspMeta = ctx.cspPolicy
+    ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(ctx.cspPolicy)}" />`
+    : '';
+  const allowedHosts = Array.isArray(ctx.allowedExternalHosts) ? ctx.allowedExternalHosts.join(',') : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${cspMeta}
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>${escapeHtml(fullTitle)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
@@ -57,11 +69,11 @@ export function renderLayout({
   <meta name="twitter:title" content="${escapeHtml(fullTitle)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <link rel="icon" type="image/svg+xml" href="${escapeHtml(urlFor('/assets/favicon.svg'))}" />
-  <link rel="stylesheet" href="${escapeHtml(urlFor('/assets/style.css'))}" />
+  <link rel="stylesheet" href="${escapeHtml(urlFor('/assets/style.css'))}"${cssIntegrity} />
   ${adsenseHead}
   ${ldScripts}
 </head>
-<body data-base-path="${escapeHtml(ctx.basePath)}">
+<body data-base-path="${escapeHtml(ctx.basePath)}" data-allowed-hosts="${escapeHtml(allowedHosts)}">
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${escapeHtml(urlFor('/'))}">
@@ -122,6 +134,7 @@ export function renderLayout({
           <ul>
             <li><a href="${escapeHtml(urlFor('/pro-kit/'))}">FinOps Pro Kit</a></li>
             <li><a href="${escapeHtml(urlFor('/about/'))}">About & Methodology</a></li>
+            <li><a href="${escapeHtml(urlFor('/security/'))}">Security & Payment Safety</a></li>
             <li><a href="${escapeHtml(urlFor('/privacy/'))}">Privacy Policy</a></li>
             <li><a href="${escapeHtml(urlFor('/terms/'))}">Terms & Affiliate Disclosure</a></li>
           </ul>
@@ -134,8 +147,8 @@ export function renderLayout({
     </div>
   </footer>
   <div class="toast" id="tm-toast" role="status" aria-live="polite"></div>
-  <script src="${escapeHtml(urlFor('/assets/app.js'))}" defer></script>
-  ${extraScript}
+  ${pageDataScript}
+  <script src="${escapeHtml(urlFor('/assets/app.js'))}"${jsIntegrity} defer></script>
 </body>
 </html>`;
 }
@@ -189,7 +202,7 @@ export function renderProKitBanner(ctx, compact = false) {
   const hasCheckout = Boolean(pk.checkoutUrl && pk.checkoutUrl.trim());
   const ctaHref = hasCheckout ? pk.checkoutUrl : urlFor('/pro-kit/');
   const ctaAttrs = hasCheckout
-    ? `target="_blank" rel="noopener noreferrer"`
+    ? `target="_blank" rel="noopener noreferrer" data-verified-external="1"`
     : '';
   const ctaLabel = hasCheckout
     ? `Get Pro Kit (${pk.priceDisplay || '$19'})`
@@ -222,7 +235,7 @@ export function renderGpuAffiliateGrid(ctx, providerKeys = ['runpod', 'vultr', '
         <span class="badge badge-amber">${p.isAffiliate ? 'Partner' : 'Recommended'}</span>
       </div>
       <p>${escapeHtml(p.badge)}</p>
-      <a class="btn btn-amber btn-sm" href="${escapeHtml(p.url)}" target="_blank" rel="${affiliateRel(p)}">${escapeHtml(p.cta)}</a>
+      <a class="btn btn-amber btn-sm" href="${escapeHtml(p.url)}" target="_blank" rel="${affiliateRel(p)}" data-verified-external="1">${escapeHtml(p.cta)}</a>
     </div>`
       )
       .join('\n')}

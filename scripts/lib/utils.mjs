@@ -55,7 +55,11 @@ export function shortModelName(name) {
 
 export function csvEscape(val) {
   if (val === null || val === undefined) return '';
-  const str = String(val);
+  let str = String(val);
+  // Neutralize CSV formula injection (Excel / Google Sheets) while preserving negative numbers
+  if (typeof val !== 'number' && /^[=+\-@\t\r]/.test(str) && !/^-\d+(?:\.\d+)?$/.test(str)) {
+    str = "'" + str;
+  }
   if (/[",\n\r]/.test(str)) {
     return '"' + str.replace(/"/g, '""') + '"';
   }
