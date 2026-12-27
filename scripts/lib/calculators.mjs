@@ -96,15 +96,14 @@ export function renderCalculatorsHub(ctx) {
         <p class="section-desc">8 free, live-priced interactive calculators for developers, AI founders, and infrastructure teams.</p>
       </div>
     </div>
-    <div class="grid-2">
+    <div class="index-ledger">
       ${CALCULATOR_META.map(
-        (c) => `<a class="card card-hover" href="${escapeHtml(ctx.urlFor(`/calculators/${c.slug}/`))}" style="display:flex;flex-direction:column;gap:8px;color:inherit;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="badge badge-indigo">${escapeHtml(c.tag)}</span>
-            <span style="font-size:0.82rem;color:var(--accent-hover);font-weight:600;">Open →</span>
+        (c) => `<a class="index-row" href="${escapeHtml(ctx.urlFor(`/calculators/${c.slug}/`))}">
+          <div class="index-row-head">
+            <span class="index-row-title">${escapeHtml(c.title)}</span>
+            <span class="index-row-meta">${escapeHtml(c.tag)}</span>
           </div>
-          <h2 style="font-size:1.18rem;margin:0;color:#fff;">${escapeHtml(c.title)}</h2>
-          <p style="margin:0;color:var(--text-muted);font-size:0.9rem;">${escapeHtml(c.desc)}</p>
+          <p class="index-row-desc">${escapeHtml(c.desc)}</p>
         </a>`
       ).join('\n')}
     </div>
@@ -352,8 +351,8 @@ export function renderCalculatorPage(calc, ctx) {
       { label: 'Calculators', href: '/calculators/' },
       { label: calc.shortTitle },
     ], ctx.urlFor)}
-    <div style="margin:8px 0 20px;">
-      <span class="badge badge-indigo" style="margin-bottom:8px;">${escapeHtml(calc.tag)}</span>
+    <div style="margin:8px 0 24px;">
+      <p class="meta-line">${escapeHtml(calc.tag)}</p>
       <h1>${escapeHtml(calc.title)}</h1>
       <p class="hero-sub" style="margin-bottom:0;">${escapeHtml(calc.desc)}</p>
     </div>
@@ -372,7 +371,7 @@ export function renderCalculatorPage(calc, ctx) {
         ${otherCalcs
           .map(
             (c) => `<a class="link-chip" href="${escapeHtml(ctx.urlFor(`/calculators/${c.slug}/`))}">
-            <span>${escapeHtml(c.shortTitle)}</span><span class="sub">${escapeHtml(c.tag)} →</span>
+            <span>${escapeHtml(c.shortTitle)}</span><span class="sub">${escapeHtml(c.tag)}</span>
           </a>`
           )
           .join('\n')}

@@ -149,57 +149,54 @@ function renderHomepage(ctx, topPairs) {
       return `<tr data-search="${escapeHtml(searchStr)}" data-open="${m.isOpenWeight ? '1' : '0'}" data-vision="${m.modalities.hasVision ? '1' : '0'}" data-ctx="${m.contextLength}" data-intel="${intel ?? 0}" data-value="${val ?? 0}" data-input="${m.inputPer1M}" data-output="${m.outputPer1M}" data-blended="${m.blendedPer1M}">
         <td>
           <a class="model-cell-title" href="${escapeHtml(urlFor(`/models/${m.slug}/`))}">${escapeHtml(sName)}</a>
-          <span class="model-cell-sub">${escapeHtml(m.provider)}${m.isOpenWeight ? ' · <span class="badge badge-amber" style="padding:1px 6px;font-size:0.65rem;">Open</span>' : ''}${m.modalities.hasVision ? ' · Vision' : ''}</span>
+          <span class="model-cell-sub">${escapeHtml(m.provider)}${m.isOpenWeight ? ' · Open-weight' : ''}${m.modalities.hasVision ? ' · Vision' : ''}</span>
         </td>
         <td class="right num">${escapeHtml(formatPer1M(m.inputPer1M))}</td>
         <td class="right num">${escapeHtml(formatPer1M(m.outputPer1M))}</td>
-        <td class="right num" style="font-weight:700;color:#fff;">${escapeHtml(formatPer1M(m.blendedPer1M))}</td>
+        <td class="right num text-strong">${escapeHtml(formatPer1M(m.blendedPer1M))}</td>
         <td class="right num">${escapeHtml(formatPer1M(m.cacheReadPer1M))}</td>
         <td class="right num">${escapeHtml(formatContext(m.contextLength))}</td>
-        <td class="right num">${intel !== null ? `<span class="badge badge-indigo">${intel}</span>` : '—'}</td>
-        <td class="right num">${val !== null ? `<span style="color:#34D399;font-weight:650;">${val}</span>` : '—'}</td>
+        <td class="right num">${intel !== null ? intel : '—'}</td>
+        <td class="right num">${val !== null ? `<span class="text-signal">${val}</span>` : '—'}</td>
       </tr>`;
     })
     .join('\n');
 
   const bodyHtml = `<section class="hero">
     <div class="container">
-      <div class="hero-badge"><span class="pulse-dot"></span> Auto-Synced Daily · ${escapeHtml(formatDateShort(updatedAt))} UTC</div>
-      <h1>Live LLM API Pricing, VRAM &amp; Cloud GPU FinOps Calculators</h1>
-      <p class="hero-sub">Compare real-time token pricing, prompt caching discounts, batch API savings, and self-hosted GPU break-even costs across <strong>${escapeHtml(models.length)} models</strong>. Updated automatically every day.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#leaderboard">Explore Leaderboard</a>
-        <a class="btn btn-secondary" href="${escapeHtml(urlFor('/calculators/llm-vram-gpu-calculator/'))}">VRAM &amp; GPU Calculator</a>
-        <a class="btn btn-secondary" href="${escapeHtml(urlFor('/api/models.csv'))}">Download Live CSV</a>
-      </div>
+      <h1>Compare live LLM API costs before you ship.</h1>
+      <p class="hero-sub">Daily token rates, prompt-cache discounts, and self-hosted GPU break-even numbers across ${escapeHtml(models.length)} models.</p>
 
-      <div class="stats-grid">
-        <div class="stat-card"><div class="stat-label">Models Tracked</div><div class="stat-value">${escapeHtml(models.length)}</div><div class="stat-sub">Live OpenRouter pricing feed</div></div>
-        <div class="stat-card"><div class="stat-label">Benchmarked</div><div class="stat-value">${benchmarkedCount}</div><div class="stat-sub">Artificial Analysis Intelligence</div></div>
-        <div class="stat-card"><div class="stat-label">Open-Weight</div><div class="stat-value">${openCount}</div><div class="stat-sub">With Q4/FP16 GPU VRAM sizing</div></div>
-        <div class="stat-card"><div class="stat-label">Best Value Leader</div><div class="stat-value" style="font-size:1.12rem;">${bestValue ? escapeHtml(shortModelName(bestValue.name)) : '—'}</div><div class="stat-sub">${bestValue ? `Value score ${bestValue.valueScore} (${formatPer1M(bestValue.blendedPer1M)}/1M)` : 'Synced daily'}</div></div>
-      </div>
-
-      <div class="calc-shell" id="hero-calc" style="margin-top:24px;">
+      <div class="calc-shell" id="hero-calc">
         <div class="calc-controls">
-          <h3 style="margin:0 0 14px;color:#fff;">Monthly API Cost Simulator</h3>
-          <div class="control-group"><div class="control-label"><span>Requests / Day</span><span class="control-value" id="hc-rpd-val">10,000/day</span></div><input id="hc-rpd" type="range" min="0" max="12" step="1" value="6" /></div>
-          <div class="control-group"><div class="control-label"><span>Avg Input Tokens</span><span class="control-value" id="hc-in-val">1,500 tok</span></div><input id="hc-in" type="range" min="100" max="50000" step="100" value="1500" /></div>
-          <div class="control-group"><div class="control-label"><span>Avg Output Tokens</span><span class="control-value" id="hc-out-val">500 tok</span></div><input id="hc-out" type="range" min="50" max="10000" step="50" value="500" /></div>
-          <div class="control-group"><div class="control-label"><span>Prompt Cache Hit %</span><span class="control-value" id="hc-cache-val">30%</span></div><input id="hc-cache" type="range" min="0" max="90" step="5" value="30" /></div>
-          <label class="toggle-row" for="hc-batch"><span>Enable Batch API (when available)</span><input id="hc-batch" type="checkbox" /></label>
+          <h2 style="font-size:1.0625rem;margin:0 0 16px;">Monthly cost simulator</h2>
+          <div class="control-group"><div class="control-label"><span>Requests per day</span><span class="control-value" id="hc-rpd-val">10,000/day</span></div><input id="hc-rpd" type="range" min="0" max="12" step="1" value="6" /></div>
+          <div class="control-group"><div class="control-label"><span>Average input tokens</span><span class="control-value" id="hc-in-val">1,500 tok</span></div><input id="hc-in" type="range" min="100" max="50000" step="100" value="1500" /></div>
+          <div class="control-group"><div class="control-label"><span>Average output tokens</span><span class="control-value" id="hc-out-val">500 tok</span></div><input id="hc-out" type="range" min="50" max="10000" step="50" value="500" /></div>
+          <div class="control-group"><div class="control-label"><span>Prompt cache hit rate</span><span class="control-value" id="hc-cache-val">30%</span></div><input id="hc-cache" type="range" min="0" max="90" step="5" value="30" /></div>
+          <label class="toggle-row" for="hc-batch"><span>Use Batch pricing when offered</span><input id="hc-batch" type="checkbox" /></label>
         </div>
         <div class="card">
-          <div id="hc-summary" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;font-size:0.86rem;color:var(--text-muted);margin-bottom:14px;"></div>
+          <p class="calc-summary" id="hc-summary">Calculating live model costs…</p>
           <div class="bar-list" id="hc-bars"></div>
         </div>
       </div>
 
-      <div style="margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.28);border-radius:10px;font-size:0.88rem;">
-        <span style="color:var(--text-muted);">Want to automate these savings automatically in your own app or IDE? Run our drop-in local <strong style="color:#fff;">OpenAI-compatible Smart Proxy</strong> with daily auto-synced routing.</span>
-        <span style="display:flex;gap:10px;flex-shrink:0;">
-          <a href="${escapeHtml(urlFor('/pro-kit/'))}" style="color:#34D399;font-weight:700;">Pro Kit v2.0 →</a>
-          <a href="${escapeHtml(urlFor('/docs/'))}" style="color:var(--text-muted);font-weight:600;">Docs</a>
+      <div class="ledger-strip">
+        <div class="ledger-metrics">
+          <span><strong>${escapeHtml(models.length)}</strong> paid models</span>
+          <span><strong>${benchmarkedCount}</strong> benchmarked</span>
+          <span><strong>${openCount}</strong> open-weight</span>
+          <span>${bestValue ? `Value leader: <strong>${escapeHtml(shortModelName(bestValue.name))}</strong> (${formatPer1M(bestValue.blendedPer1M)}/1M)` : ''}</span>
+        </div>
+        <span class="text-dim" style="font-size:0.875rem;">Updated ${escapeHtml(formatDateShort(updatedAt))} UTC · <a href="${escapeHtml(urlFor('/api/models.csv'))}">Download CSV</a></span>
+      </div>
+
+      <div class="inline-note">
+        <span>Need automatic routing in production? Point any OpenAI SDK at our local proxy for daily model updates.</span>
+        <span class="inline-note-actions">
+          <a href="${escapeHtml(urlFor('/pro-kit/'))}">View Pro Kit</a>
+          <a href="${escapeHtml(urlFor('/docs/'))}" class="text-muted">Setup docs</a>
         </span>
       </div>
     </div>
@@ -211,34 +208,34 @@ function renderHomepage(ctx, topPairs) {
     <section class="section" id="leaderboard">
       <div class="section-head">
         <div>
-          <h2>LLM Pricing &amp; Intelligence Leaderboard</h2>
-          <p class="section-desc">Top ${priorityModels.length} priority models sorted by intelligence &amp; provider coverage. Click any column header to sort.</p>
+          <h2>Pricing and intelligence table</h2>
+          <p class="section-desc">Top ${priorityModels.length} tracked models. Select any column heading to sort.</p>
         </div>
-        <span id="lb-count" style="font-size:0.82rem;color:var(--text-dim);">${priorityModels.length} models shown</span>
+        <span id="lb-count" class="text-dim" style="font-size:0.875rem;">Showing ${priorityModels.length} of ${priorityModels.length} models</span>
       </div>
       <div class="table-toolbar">
-        <div class="filter-tabs">
+        <div class="filter-tabs" role="tablist" aria-label="Filter models">
           <button class="tab-btn active" type="button" data-lb-filter="all">All</button>
-          <button class="tab-btn" type="button" data-lb-filter="value">Best Value</button>
+          <button class="tab-btn" type="button" data-lb-filter="value">Best value</button>
           <button class="tab-btn" type="button" data-lb-filter="bench">Benchmarked</button>
-          <button class="tab-btn" type="button" data-lb-filter="open">Open-Weight</button>
+          <button class="tab-btn" type="button" data-lb-filter="open">Open-weight</button>
           <button class="tab-btn" type="button" data-lb-filter="vision">Multimodal</button>
-          <button class="tab-btn" type="button" data-lb-filter="ctx1m">1M+ Context</button>
+          <button class="tab-btn" type="button" data-lb-filter="ctx1m">1M+ context</button>
         </div>
-        <input class="search-box" type="search" id="lb-search" placeholder="Search model or provider..." aria-label="Search models" />
+        <input class="search-box" type="search" id="lb-search" placeholder="Filter by model or provider" aria-label="Filter models" />
       </div>
       <div class="table-wrap">
         <table id="leaderboard-table">
           <thead>
             <tr>
               <th>Model</th>
-              <th class="right sortable" data-sort="input">Input / 1M ↕</th>
-              <th class="right sortable" data-sort="output">Output / 1M ↕</th>
-              <th class="right sortable" data-sort="blended">Blended / 1M ↕</th>
-              <th class="right">Cache Read</th>
-              <th class="right sortable" data-sort="ctx">Context ↕</th>
-              <th class="right sortable" data-sort="intel">Intel ↕</th>
-              <th class="right sortable" data-sort="value">Value ↕</th>
+              <th class="right sortable" data-sort="input" aria-sort="none">Input / 1M</th>
+              <th class="right sortable" data-sort="output" aria-sort="none">Output / 1M</th>
+              <th class="right sortable" data-sort="blended" aria-sort="none">Blended / 1M</th>
+              <th class="right">Cache read</th>
+              <th class="right sortable" data-sort="ctx" aria-sort="none">Context</th>
+              <th class="right sortable" data-sort="intel" aria-sort="descending">Intelligence</th>
+              <th class="right sortable" data-sort="value" aria-sort="none">Value</th>
             </tr>
           </thead>
           <tbody>
@@ -251,17 +248,19 @@ function renderHomepage(ctx, topPairs) {
     <section class="section">
       <div class="section-head">
         <div>
-          <h2>8 Specialized FinOps Workload Calculators</h2>
-          <p class="section-desc">Model real-world RAG chatbots, coding agents, VRAM sizing, VPS automation, and AI SaaS gross margins.</p>
+          <h2>Workload calculators</h2>
+          <p class="section-desc">Estimate real budgets for chat products, coding agents, GPU hosting, and self-hosted automation.</p>
         </div>
-        <a href="${escapeHtml(urlFor('/calculators/'))}" style="font-size:0.88rem;font-weight:600;">View all calculators →</a>
+        <a href="${escapeHtml(urlFor('/calculators/'))}" style="font-size:0.9375rem;font-weight:600;">All calculators</a>
       </div>
-      <div class="grid-4">
+      <div class="index-ledger">
         ${CALCULATOR_META.map(
-          (c) => `<a class="card card-hover" href="${escapeHtml(urlFor(`/calculators/${c.slug}/`))}" style="padding:16px;color:inherit;display:flex;flex-direction:column;gap:6px;">
-          <span class="badge badge-indigo" style="align-self:flex-start;">${escapeHtml(c.tag)}</span>
-          <strong style="color:#fff;font-size:0.95rem;">${escapeHtml(c.shortTitle)}</strong>
-          <span style="font-size:0.8rem;color:var(--text-muted);">${escapeHtml(c.desc.slice(0, 78))}...</span>
+          (c) => `<a class="index-row" href="${escapeHtml(urlFor(`/calculators/${c.slug}/`))}">
+          <div class="index-row-head">
+            <span class="index-row-title">${escapeHtml(c.title)}</span>
+            <span class="index-row-meta">${escapeHtml(c.tag)}</span>
+          </div>
+          <p class="index-row-desc">${escapeHtml(c.desc)}</p>
         </a>`
         ).join('\n')}
       </div>
@@ -270,10 +269,10 @@ function renderHomepage(ctx, topPairs) {
     <section class="section">
       <div class="section-head">
         <div>
-          <h2>Popular Head-to-Head Comparisons</h2>
-          <p class="section-desc">Side-by-side live cost, caching, context window, and intelligence match-ups.</p>
+          <h2>Side-by-side comparisons</h2>
+          <p class="section-desc">Blended price per 1M tokens (3:1 input-to-output ratio) on common pairings.</p>
         </div>
-        <a href="${escapeHtml(urlFor('/compare/'))}" style="font-size:0.88rem;font-weight:600;">Compare any 2 models →</a>
+        <a href="${escapeHtml(urlFor('/compare/'))}" style="font-size:0.9375rem;font-weight:600;">Compare any two models</a>
       </div>
       <div class="link-chip-grid">
         ${topPairs
@@ -281,7 +280,7 @@ function renderHomepage(ctx, topPairs) {
           .map(
             (p) => `<a class="link-chip" href="${escapeHtml(urlFor(`/compare/${p.slug}/`))}">
             <span>${escapeHtml(shortModelName(p.a.name))} vs ${escapeHtml(shortModelName(p.b.name))}</span>
-            <span class="sub">Calc →</span>
+            <span class="sub">${escapeHtml(formatPer1M(p.a.blendedPer1M))} / ${escapeHtml(formatPer1M(p.b.blendedPer1M))}</span>
           </a>`
           )
           .join('\n')}
@@ -453,15 +452,9 @@ console.log(res.choices[0].message.content);`;
       { label: sName },
     ], ctx.urlFor)}
 
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
-      <span class="badge badge-indigo">${escapeHtml(m.provider)}</span>
-      ${m.isOpenWeight ? '<span class="badge badge-amber">Open-Weight</span>' : '<span class="badge badge-muted">Proprietary API</span>'}
-      ${m.modalities.hasVision ? '<span class="badge badge-emerald">Vision</span>' : ''}
-      ${m.modalities.hasReasoning ? '<span class="badge badge-indigo">Reasoning</span>' : ''}
-      ${m.benchmarks.intelligenceIndex ? `<span class="badge badge-emerald">Intel ${m.benchmarks.intelligenceIndex}</span>` : ''}
-    </div>
+    <p class="meta-line">${escapeHtml(m.provider)} · ${m.isOpenWeight ? 'Open-weight' : 'Proprietary API'}${m.modalities.hasVision ? ' · Vision' : ''}${m.modalities.hasReasoning ? ' · Reasoning' : ''}${m.benchmarks.intelligenceIndex ? ` · Intelligence ${m.benchmarks.intelligenceIndex}` : ''}</p>
 
-    <h1>${escapeHtml(sName)} API Pricing, Cost Calculator${m.isOpenWeight ? ' &amp; GPU VRAM' : ''}</h1>
+    <h1>${escapeHtml(sName)} API Pricing${m.isOpenWeight ? ' and VRAM' : ''}</h1>
     <p class="hero-sub">${escapeHtml(m.description || `Live token pricing, caching discounts, context window specs, and interactive monthly cost calculator for ${sName} (${m.id}).`)}</p>
 
     <div class="stats-grid">
@@ -523,13 +516,13 @@ console.log(res.choices[0].message.content);`;
     <section class="section">${renderProKitBanner(ctx, true)}</section>
 
     ${relatedPairs.length ? `<section class="section">
-      <h2>Head-to-Head Comparisons for ${escapeHtml(sName)}</h2>
+      <h2>Comparisons with ${escapeHtml(sName)}</h2>
       <div class="link-chip-grid">
         ${relatedPairs
           .map(
             (p) => `<a class="link-chip" href="${escapeHtml(ctx.urlFor(`/compare/${p.slug}/`))}">
             <span>${escapeHtml(shortModelName(p.a.name))} vs ${escapeHtml(shortModelName(p.b.name))}</span>
-            <span class="sub">Compare →</span>
+            <span class="sub">${escapeHtml(formatPer1M(p.a.blendedPer1M))} / ${escapeHtml(formatPer1M(p.b.blendedPer1M))}</span>
           </a>`
           )
           .join('\n')}
@@ -701,7 +694,7 @@ function generateKitManifest(ctx) {
 function renderDocsPage(ctx) {
   const bodyHtml = `<div class="container prose">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Documentation' }], ctx.urlFor)}
-    <span class="badge badge-indigo" style="margin-bottom:8px;">Pro Kit v2.0 · 24/7 Self-Service Portal</span>
+    <p class="meta-line">Pro Kit v2.0 · Self-service documentation</p>
     <h1>TokenMeter FinOps Pro Kit Documentation</h1>
     <p class="hero-sub">Zero-dependency setup guide for the local OpenAI-compatible smart proxy, daily cloud-synced Node.js/Python routers, and multi-format log auditor.</p>
 
@@ -752,7 +745,7 @@ node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre
     title: 'Pro Kit Documentation & Self-Service Support',
     description: 'Setup guide, local OpenAI-compatible smart proxy, daily cloud routing sync, FinOps log auditor, Docker guide, and troubleshooting for TokenMeter Pro Kit v2.0.',
     canonicalPath: '/docs/',
-    activeNav: 'pro-kit',
+    activeNav: 'docs',
     bodyHtml,
     ctx,
   });
@@ -766,26 +759,26 @@ function renderProKitPage(ctx) {
 
   const bodyHtml = `<div class="container prose">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'FinOps Pro Kit' }], ctx.urlFor)}
-    <span class="badge badge-emerald" style="margin-bottom:8px;">${hasCheckout ? 'v2.0 · Instant Digital Download · MIT Commercial License' : 'Early Access + Free Live Dataset'}</span>
+    <p class="meta-line">${hasCheckout ? 'v2.0 · MIT commercial license · Instant ZIP download' : 'Early access · Open CSV and JSON dataset'}</p>
     <h1>${escapeHtml(pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit')}</h1>
-    <p class="hero-sub">Stop overpaying for simple prompts. Drop in a zero-dependency local OpenAI-compatible smart proxy, daily cloud-synced 6-tier routing SDKs, and a multi-format FinOps log auditor in 10 minutes.</p>
+    <p class="hero-sub">Drop in a zero-dependency local OpenAI-compatible smart proxy, daily cloud-synced 6-tier routing SDKs, and a multi-format FinOps log auditor.</p>
 
-    <div class="card" style="margin:24px 0;border-color:rgba(16,185,129,0.45);">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
-        <div>
-          <div style="font-size:0.78rem;color:var(--emerald);font-weight:700;text-transform:uppercase;">One-Time Purchase · Lifetime Daily Cloud Updates</div>
-          <div style="font-size:2rem;font-weight:800;color:#fff;margin-top:4px;">${hasCheckout ? escapeHtml(priceDisplay) : 'Free Matrix Export'}</div>
-          <div style="font-size:0.86rem;color:var(--text-muted);">${hasCheckout ? 'Complete 17-file production bundle (ZIP) · Secured by Gumroad Hosted Checkout.' : 'Download the live daily-synced CSV/JSON pricing matrix free right now.'}</div>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <div class="offer-sheet" style="margin-block:24px;">
+      <div>
+        <div class="text-strong" style="font-size:1.75rem;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;">${hasCheckout ? escapeHtml(priceDisplay) : 'Free dataset'}</div>
+        <p style="margin-block-start:4px;">${hasCheckout ? 'One-time purchase · 17 zero-dependency files · Daily cloud routing updates via Gumroad.' : 'Download the live daily-synced CSV and JSON pricing matrix.'}</p>
+      </div>
+      <div class="offer-actions">
+        <div class="offer-btns">
           ${
             hasCheckout
-              ? `<a class="btn btn-emerald" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit v2.0 — ${escapeHtml(priceDisplay)}</a>
-                 <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/docs/'))}">Read v2.0 Docs</a>`
-              : `<a class="btn btn-emerald" href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Download Live CSV</a>
-                 <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/api/models.json'))}">Live JSON API</a>`
+              ? `<a class="btn btn-primary" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit</a>
+                 <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/docs/'))}">Read docs</a>`
+              : `<a class="btn btn-primary" href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Download CSV</a>
+                 <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/api/models.json'))}">View JSON API</a>`
           }
         </div>
+        <p class="offer-terms">${hasCheckout ? 'VAT/tax receipts and re-downloads handled automatically by Gumroad.' : 'No account required.'}</p>
       </div>
     </div>
 
@@ -946,13 +939,13 @@ function renderTermsPage(ctx) {
 
 function render404Page(ctx) {
   const bodyHtml = `<div class="container" style="text-align:center;padding:80px 20px;">
-    <span class="badge badge-indigo">404 Not Found</span>
-    <h1 style="margin-top:14px;">Page Not Found</h1>
-    <p class="hero-sub" style="margin:0 auto 24px;">That model or calculator route doesn't exist — jump back to the live leaderboard or search our calculators.</p>
+    <p class="meta-line">404 Not Found</p>
+    <h1>Page not found</h1>
+    <p class="hero-sub" style="margin:0 auto 24px;">That model or calculator route does not exist.</p>
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-      <a class="btn btn-primary" href="${escapeHtml(ctx.urlFor('/'))}">Back to Leaderboard</a>
+      <a class="btn btn-primary" href="${escapeHtml(ctx.urlFor('/'))}">Back to simulator</a>
       <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/calculators/'))}">Calculators</a>
-      <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/compare/'))}">Compare Models</a>
+      <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/compare/'))}">Compare models</a>
     </div>
   </div>`;
 

@@ -100,7 +100,7 @@ export function renderCompareHub(pairs, ctx) {
               .map(
                 (p) => `<a class="link-chip" href="${escapeHtml(ctx.urlFor(`/compare/${p.slug}/`))}">
                 <span>${escapeHtml(shortModelName(p.a.name))} vs ${escapeHtml(shortModelName(p.b.name))}</span>
-                <span class="sub">Compare →</span>
+                <span class="sub">${escapeHtml(formatPer1M(p.a.blendedPer1M))} / ${escapeHtml(formatPer1M(p.b.blendedPer1M))}</span>
               </a>`
               )
               .join('\n')}
@@ -187,8 +187,8 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
       { label: `${nameA} vs ${nameB}` },
     ], ctx.urlFor)}
 
-    <span class="badge badge-indigo" style="margin-bottom:8px;">${escapeHtml(pair.category)}</span>
-    <h1>${escapeHtml(nameA)} vs ${escapeHtml(nameB)}: Live Cost & Benchmark Comparison</h1>
+    <p class="meta-line">${escapeHtml(pair.category)}</p>
+    <h1>${escapeHtml(nameA)} vs ${escapeHtml(nameB)}</h1>
     <p class="hero-sub">${escapeHtml(verdict)}</p>
 
     <div class="calc-shell" id="compare-calc">
@@ -211,7 +211,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
           </div>
           <div class="bar-item">
             <div class="bar-top"><span class="bar-name">${escapeHtml(nameB)}</span><span class="bar-cost">${escapeHtml(formatPer1M(b.blendedPer1M))} / 1M blended</span></div>
-            <div class="bar-track"><div class="bar-fill" id="cc-bar-b" style="width:50%;background:linear-gradient(90deg,#059669,#10B981);"></div></div>
+            <div class="bar-track"><div class="bar-fill" id="cc-bar-b" style="width:50%;background:var(--signal);"></div></div>
           </div>
         </div>
       </div>
@@ -251,7 +251,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
           .map(
             (rp) => `<a class="link-chip" href="${escapeHtml(ctx.urlFor(`/compare/${rp.slug}/`))}">
             <span>${escapeHtml(shortModelName(rp.a.name))} vs ${escapeHtml(shortModelName(rp.b.name))}</span>
-            <span class="sub">Compare →</span>
+            <span class="sub">${escapeHtml(formatPer1M(rp.a.blendedPer1M))} / ${escapeHtml(formatPer1M(rp.b.blendedPer1M))}</span>
           </a>`
           )
           .join('\n')}

@@ -99,11 +99,37 @@ export const CLIENT_JS = `(() => {
     return effInCost + effOutCost;
   }
 
+  // Theme switcher (light paper / warm obsidian dark)
+  const themeBtn = document.querySelector('[data-theme-toggle]');
+  const rootEl = document.documentElement;
+  const sysDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const currentTheme = () => rootEl.dataset.theme || (sysDark() ? 'dark' : 'light');
+  const syncThemeLabel = () => {
+    if (!themeBtn) return;
+    themeBtn.textContent = currentTheme() === 'dark' ? 'Light' : 'Dark';
+  };
+  try {
+    const saved = localStorage.getItem('tm-theme');
+    if (saved === 'light' || saved === 'dark') rootEl.dataset.theme = saved;
+  } catch { /* ignore storage errors */ }
+  syncThemeLabel();
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const next = currentTheme() === 'dark' ? 'light' : 'dark';
+      rootEl.dataset.theme = next;
+      try { localStorage.setItem('tm-theme', next); } catch { /* ignore */ }
+      syncThemeLabel();
+    });
+  }
+
   // Mobile menu
   const menuBtn = document.querySelector('[data-menu-toggle]');
   const navLinks = document.querySelector('[data-nav-links]');
   if (menuBtn && navLinks) {
-    menuBtn.addEventListener('click', () => navLinks.classList.toggle('open'));
+    menuBtn.addEventListener('click', () => {
+      const open = navLinks.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
   }
 
   // Copy buttons
@@ -153,25 +179,23 @@ export const CLIENT_JS = `(() => {
       const maxCost = Math.max(...rows.map((r) => r.monthly), 0.01);
       const cheapest = rows[0];
       const priciest = rows[rows.length - 1];
-      const savingsPct = priciest.monthly > 0 ? Math.round((1 - cheapest.monthly / priciest.monthly) * 100) : 0;
+      const savingsPct = priciest.monthly > 0
+        ? (cheapest.monthly > 0 ? Math.min(99, Math.round((1 - cheapest.monthly / priciest.monthly) * 100)) : 100)
+        : 0;
 
       if (summaryEl) {
         const monthlyM = ((reqDay * 30 * (inTok + outTok)) / 1e6).toFixed(1);
-        summaryEl.innerHTML = '<span>Monthly Volume: <strong>' + fmtNum(monthlyM) + 'M tokens</strong></span>'
-          + '<span>Cheapest: <strong style="color:#34D399;">' + esc(cheapest.shortName) + ' (' + fmtUsd(cheapest.monthly) + '/mo)</strong></span>'
-          + '<span>Spread: <strong>Save up to ' + savingsPct + '%</strong></span>';
+        summaryEl.innerHTML = '<strong>' + esc(cheapest.shortName) + '</strong> is lowest at <strong class="text-signal">' + fmtUsd(cheapest.monthly) + '/mo</strong> for ' + fmtNum(monthlyM) + 'M tokens — saving up to ' + savingsPct + '% (' + fmtUsd(Math.max(0, priciest.monthly - cheapest.monthly)) + '/mo) versus ' + esc(priciest.shortName) + '.';
       }
 
       barsEl.innerHTML = rows.map((r, i) => {
         const pct = Math.max(3, Math.round((r.monthly / maxCost) * 100));
-        const intel = r.intelligenceIndex ? 'Intel ' + r.intelligenceIndex : (r.isOpenWeight ? 'Open-Weight' : r.provider);
+        const intel = r.intelligenceIndex ? 'Intelligence ' + r.intelligenceIndex : (r.isOpenWeight ? 'Open-weight' : r.provider);
         const batchBadge = isBatch && r.batchInputPer1M ? ' · Batch' : '';
         return '<div class="bar-item' + (i === 0 ? ' winner' : '') + '">'
           + '<div class="bar-top">'
-          + '<span class="bar-name"><a href="' + u('/models/' + safeSlug(r.slug) + '/') + '">' + esc(r.shortName) + '</a>'
-          + (i === 0 ? '<span class="badge badge-emerald">Lowest Cost</span>' : '')
-          + '</span>'
-          + '<span class="bar-cost">' + fmtUsd(r.monthly) + '<span style="font-size:0.75rem;color:var(--text-dim);font-weight:500;">/mo</span></span>'
+          + '<span class="bar-name"><a href="' + u('/models/' + safeSlug(r.slug) + '/') + '">' + esc(r.shortName) + '</a></span>'
+          + '<span class="bar-cost">' + fmtUsd(r.monthly) + '/mo</span>'
           + '</div>'
           + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
           + '<div class="bar-meta"><span>' + esc(r.provider) + ' · ' + esc(intel) + batchBadge + '</span><span>' + fmtUsd(r.monthly * 12) + '/yr · ' + fmtCtx(r.contextLength) + ' ctx</span></div>'
@@ -225,7 +249,11 @@ export const CLIENT_JS = `(() => {
         tr.style.display = '';
         tbody.appendChild(tr);
       });
-      if (countEl) countEl.textContent = matched.length + ' models shown';
+      headers.forEach((th) => {
+        if (th.dataset.sort === sortKey) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
+        else th.setAttribute('aria-sort', 'none');
+      });
+      if (countEl) countEl.textContent = 'Showing ' + matched.length + ' of ' + allRows.length + ' models';
     };
 
     tabBtns.forEach((btn) => {
@@ -291,7 +319,7 @@ export const CLIENT_JS = `(() => {
 
       if (breakEvenEl && gpuMonthly > 0) {
         if (monthly > gpuMonthly) {
-          breakEvenEl.innerHTML = '<strong style="color:#34D399;">Self-hosting saves ' + fmtUsd(monthly - gpuMonthly) + '/mo</strong> on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo 24/7).';
+          breakEvenEl.innerHTML = '<strong class="text-signal">Self-hosting saves ' + fmtUsd(monthly - gpuMonthly) + '/mo</strong> on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo 24/7).';
         } else {
           const mult = monthly > 0 ? (gpuMonthly / monthly) : 0;
           breakEvenEl.innerHTML = 'API is cheaper right now. Self-hosting on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo) breaks even at <strong>' + fmtNum(Math.ceil(reqDay * mult)) + ' req/day</strong>.';
@@ -309,7 +337,7 @@ export const CLIENT_JS = `(() => {
           const isCurrent = x.slug === m.slug;
           return '<div class="bar-item' + (idx === 0 ? ' winner' : '') + '">'
             + '<div class="bar-top"><span class="bar-name">'
-            + (isCurrent ? esc(x.shortName) + ' <span class="badge badge-indigo">Current</span>' : '<a href="' + u('/models/' + safeSlug(x.slug) + '/') + '">' + esc(x.shortName) + '</a>')
+            + (isCurrent ? esc(x.shortName) + ' <span class="badge">Current</span>' : '<a href="' + u('/models/' + safeSlug(x.slug) + '/') + '">' + esc(x.shortName) + '</a>')
             + '</span><span class="bar-cost">' + fmtUsd(x.cost) + '/mo</span></div>'
             + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
             + '</div>';
@@ -530,11 +558,11 @@ export const CLIENT_JS = `(() => {
       document.getElementById('be-threshold').textContent = beMPerDay.toFixed(1) + 'M/day';
       const verdictEl = document.getElementById('be-verdict');
       if (apiMonth > gpuMonth) {
-        verdictEl.textContent = 'Self-hosting wins — save ' + fmtUsd(apiMonth - gpuMonth) + '/mo (' + Math.round((1 - gpuMonth / apiMonth) * 100) + '% cheaper).';
-        verdictEl.style.color = '#34D399';
+        verdictEl.textContent = 'Self-hosting saves ' + fmtUsd(apiMonth - gpuMonth) + '/mo (' + Math.round((1 - gpuMonth / apiMonth) * 100) + '% lower).';
+        verdictEl.className = 'text-signal';
       } else {
-        verdictEl.textContent = 'Managed API wins — save ' + fmtUsd(gpuMonth - apiMonth) + '/mo until traffic exceeds ' + beMPerDay.toFixed(1) + 'M tok/day.';
-        verdictEl.style.color = '#FBBF24';
+        verdictEl.textContent = 'Managed API saves ' + fmtUsd(gpuMonth - apiMonth) + '/mo until traffic exceeds ' + beMPerDay.toFixed(1) + 'M tokens/day.';
+        verdictEl.className = 'text-warn';
       }
     };
     [apiPrice, gpuHr, hrs, vol].forEach((e) => e && e.addEventListener('input', run));

@@ -1,14 +1,5 @@
 import { escapeHtml, safeJsonInline, affiliateRel, formatDateShort } from './utils.mjs';
 
-function logoSvg() {
-  return `<svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="#0F172A"/>
-    <rect x="1" y="1" width="30" height="30" rx="7" stroke="#6366F1" stroke-opacity="0.65" stroke-width="1.5"/>
-    <path d="M7 22V14M13 22V10M19 22V15M25 22V8" stroke="#6366F1" stroke-width="3" stroke-linecap="round"/>
-    <circle cx="25" cy="8" r="2.5" fill="#10B981"/>
-  </svg>`;
-}
-
 export function renderLayout({
   title,
   description,
@@ -76,18 +67,15 @@ export function renderLayout({
 <body data-base-path="${escapeHtml(ctx.basePath)}" data-allowed-hosts="${escapeHtml(allowedHosts)}">
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="${escapeHtml(urlFor('/'))}">
-        ${logoSvg()}
-        <span>TokenMeter</span>
-        <span class="live-pill">Live</span>
-      </a>
-      <button class="menu-toggle" type="button" aria-label="Toggle Menu" data-menu-toggle>Menu</button>
+      <a class="brand" href="${escapeHtml(urlFor('/'))}">TokenMeter</a>
+      <button class="menu-toggle" type="button" aria-label="Toggle Menu" aria-expanded="false" data-menu-toggle>Menu</button>
       <nav class="nav-links" data-nav-links aria-label="Main navigation">
-        <a class="${navClass('home')}" href="${escapeHtml(urlFor('/'))}">Leaderboard</a>
-        <a class="${navClass('compare')}" href="${escapeHtml(urlFor('/compare/'))}">Compare Models</a>
-        <a class="${navClass('calculators')}" href="${escapeHtml(urlFor('/calculators/'))}">Calculators</a>
         <a class="${navClass('models')}" href="${escapeHtml(urlFor('/models/'))}">Models</a>
-        <a class="nav-cta ${navClass('pro-kit')}" href="${escapeHtml(urlFor('/pro-kit/'))}">FinOps Pro Kit</a>
+        <a class="${navClass('compare')}" href="${escapeHtml(urlFor('/compare/'))}">Compare</a>
+        <a class="${navClass('calculators')}" href="${escapeHtml(urlFor('/calculators/'))}">Calculators</a>
+        <a class="${navClass('docs')}" href="${escapeHtml(urlFor('/docs/'))}">Docs</a>
+        <button class="theme-btn" type="button" data-theme-toggle aria-label="Switch color theme">Theme</button>
+        <a class="nav-cta ${navClass('pro-kit')}" href="${escapeHtml(urlFor('/pro-kit/'))}">Get Pro Kit</a>
       </nav>
     </div>
   </header>
@@ -100,51 +88,48 @@ export function renderLayout({
     <div class="container">
       <div class="footer-grid">
         <div class="footer-col">
-          <a class="brand" href="${escapeHtml(urlFor('/'))}" style="margin-bottom:10px;">
-            ${logoSvg()}
-            <span>TokenMeter</span>
-          </a>
-          <p style="font-size:0.84rem;color:var(--text-dim);margin:0 0 10px;max-width:340px;">
-            Automated daily LLM API pricing, prompt caching, open-weight GPU VRAM, and self-hosting break-even calculators covering ${escapeHtml(totalModels)} live models.
+          <a class="brand" href="${escapeHtml(urlFor('/'))}" style="display:inline-block;margin-bottom:10px;">TokenMeter</a>
+          <p style="font-size:0.875rem;color:var(--text-muted);margin:0 0 10px;max-inline-size:34ch;">
+            Daily LLM API pricing, prompt-cache discounts, GPU VRAM sizing, and break-even calculators for ${escapeHtml(totalModels)} models.
           </p>
-          <p style="font-size:0.78rem;color:var(--text-dim);margin:0;">
-            Last synced: <strong style="color:var(--text-muted);">${escapeHtml(formatDateShort(updatedAt))} (UTC)</strong>
+          <p style="font-size:0.8125rem;color:var(--text-dim);margin:0;">
+            Synced ${escapeHtml(formatDateShort(updatedAt))} UTC
           </p>
         </div>
         <div class="footer-col">
           <h4>Tools</h4>
           <ul>
-            <li><a href="${escapeHtml(urlFor('/'))}">Pricing Leaderboard</a></li>
-            <li><a href="${escapeHtml(urlFor('/compare/'))}">Model Comparator</a></li>
-            <li><a href="${escapeHtml(urlFor('/calculators/llm-vram-gpu-calculator/'))}">VRAM & GPU Sizing</a></li>
-            <li><a href="${escapeHtml(urlFor('/calculators/n8n-dify-self-hosted-vps/'))}">n8n / Dify VPS Calc</a></li>
+            <li><a href="${escapeHtml(urlFor('/'))}">Cost simulator</a></li>
+            <li><a href="${escapeHtml(urlFor('/compare/'))}">Model comparator</a></li>
+            <li><a href="${escapeHtml(urlFor('/calculators/llm-vram-gpu-calculator/'))}">VRAM and GPU sizing</a></li>
+            <li><a href="${escapeHtml(urlFor('/calculators/n8n-dify-self-hosted-vps/'))}">n8n and Dify VPS</a></li>
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Open Data</h4>
+          <h4>Open data</h4>
           <ul>
-            <li><a href="${escapeHtml(urlFor('/api/models.json'))}">Live JSON API</a></li>
-            <li><a href="${escapeHtml(urlFor('/api/router-tiers.json'))}">Router Tiers API</a></li>
-            <li><a href="${escapeHtml(urlFor('/api/models.csv'))}">Download CSV Dataset</a></li>
-            <li><a href="${escapeHtml(urlFor('/llms.txt'))}">llms.txt (For AI Agents)</a></li>
+            <li><a href="${escapeHtml(urlFor('/api/models.json'))}">Models JSON</a></li>
+            <li><a href="${escapeHtml(urlFor('/api/router-tiers.json'))}">Router tiers JSON</a></li>
+            <li><a href="${escapeHtml(urlFor('/api/models.csv'))}">Models CSV</a></li>
+            <li><a href="${escapeHtml(urlFor('/llms.txt'))}">llms.txt</a></li>
             <li><a href="${escapeHtml(urlFor('/sitemap.xml'))}">Sitemap XML</a></li>
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Company & Legal</h4>
+          <h4>Documentation &amp; legal</h4>
           <ul>
             <li><a href="${escapeHtml(urlFor('/pro-kit/'))}">FinOps Pro Kit</a></li>
-            <li><a href="${escapeHtml(urlFor('/docs/'))}">Pro Kit Docs</a></li>
-            <li><a href="${escapeHtml(urlFor('/about/'))}">About & Methodology</a></li>
-            <li><a href="${escapeHtml(urlFor('/security/'))}">Security & Payment Safety</a></li>
-            <li><a href="${escapeHtml(urlFor('/privacy/'))}">Privacy Policy</a></li>
-            <li><a href="${escapeHtml(urlFor('/terms/'))}">Terms & Affiliate Disclosure</a></li>
+            <li><a href="${escapeHtml(urlFor('/docs/'))}">Setup documentation</a></li>
+            <li><a href="${escapeHtml(urlFor('/about/'))}">Methodology</a></li>
+            <li><a href="${escapeHtml(urlFor('/security/'))}">Security &amp; payments</a></li>
+            <li><a href="${escapeHtml(urlFor('/privacy/'))}">Privacy policy</a></li>
+            <li><a href="${escapeHtml(urlFor('/terms/'))}">Terms &amp; disclosure</a></li>
           </ul>
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© ${new Date().getUTCFullYear()} ${escapeHtml(siteConfig.siteName)}. Live pricing sourced from public OpenRouter model endpoints.</span>
-        <span>Disclosure: Some cloud GPU/VPS links may earn a referral commission at zero extra cost to you.</span>
+        <span>© ${new Date().getUTCFullYear()} ${escapeHtml(siteConfig.siteName)}. Pricing sourced from public OpenRouter model endpoints.</span>
+        <span>Some cloud GPU and VPS links may earn a referral commission at no extra cost to you.</span>
       </div>
     </div>
   </footer>
@@ -169,7 +154,7 @@ export function renderBreadcrumbs(items, urlFor) {
 export function renderFaqSection(faqs) {
   if (!faqs || faqs.length === 0) return '';
   return `<section class="section">
-    <h2>Frequently Asked Questions</h2>
+    <h2>Frequently asked questions</h2>
     <div class="faq-list">
       ${faqs
         .map(
@@ -198,7 +183,7 @@ export function makeFaqJsonLd(faqs) {
   };
 }
 
-export function renderProKitBanner(ctx, compact = false) {
+export function renderProKitBanner(ctx) {
   const { monetization, urlFor } = ctx;
   const pk = monetization.proKit || {};
   const hasCheckout = Boolean(pk.checkoutUrl && pk.checkoutUrl.trim());
@@ -206,38 +191,45 @@ export function renderProKitBanner(ctx, compact = false) {
   const ctaAttrs = hasCheckout
     ? `target="_blank" rel="noopener noreferrer" data-verified-external="1"`
     : '';
-  const ctaLabel = hasCheckout
-    ? `Get Pro Kit (${pk.priceDisplay || '$19'})`
-    : 'Explore Pro Kit & Free CSV';
+  const ctaLabel = hasCheckout ? 'Buy Pro Kit' : 'View Pro Kit';
+  const terms = hasCheckout
+    ? `${pk.priceDisplay || '$19'} one-time · MIT license · 17 zero-dependency files`
+    : 'Free live CSV and JSON dataset available';
 
-  return `<div class="cta-banner" style="${compact ? 'padding:16px 18px;' : ''}">
+  return `<div class="offer-sheet">
     <div>
-      <span class="badge badge-emerald" style="margin-bottom:8px;">${hasCheckout ? 'Production FinOps Bundle' : 'Early Access + Free Data Export'}</span>
-      <h3 style="margin:0 0 4px;font-size:${compact ? '1rem' : '1.16rem'};color:#fff;">${escapeHtml(pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit')}</h3>
-      <p style="margin:0;color:var(--text-muted);font-size:0.88rem;max-width:620px;">
-        Drop-in OpenAI-compatible smart proxy with live dashboard, daily cloud-synced 6-tier routing table, Node/TS + Python streaming SDKs, CSV/JSONL→HTML log auditor, formula spreadsheet &amp; 20 Before/After prompt blueprints.
-      </p>
+      <h3>Automate model routing in your own stack</h3>
+      <p>Run a local OpenAI-compatible proxy that sends routine prompts to fast models, audits CSV or JSONL logs, and syncs live token rates every day.</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <a class="btn btn-emerald" href="${escapeHtml(ctaHref)}" ${ctaAttrs}>${escapeHtml(ctaLabel)}</a>
-      ${hasCheckout ? `<a class="btn btn-secondary" href="${escapeHtml(urlFor('/pro-kit/'))}">Details</a>` : ''}
+    <div class="offer-actions">
+      <div class="offer-btns">
+        <a class="btn btn-primary" href="${escapeHtml(ctaHref)}" ${ctaAttrs}>${escapeHtml(ctaLabel)}</a>
+        <a class="btn btn-secondary" href="${escapeHtml(urlFor('/docs/'))}">Read docs</a>
+      </div>
+      <p class="offer-terms">${escapeHtml(terms)}</p>
     </div>
   </div>`;
 }
 
 export function renderGpuAffiliateGrid(ctx, providerKeys = ['runpod', 'vultr', 'digitalocean']) {
   const aff = ctx.monetization.affiliates || {};
+  const shortLabel = {
+    runpod: 'Open RunPod',
+    vultr: 'Open Vultr',
+    digitalocean: 'Open DigitalOcean',
+    hostinger: 'Open Hostinger',
+  };
   const items = providerKeys.map((k) => ({ key: k, ...aff[k] })).filter((x) => x.url);
   return `<div class="grid-3">
     ${items
       .map(
         (p) => `<div class="gpu-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong style="color:#fff;font-size:0.96rem;">${escapeHtml(p.name)}</strong>
-        <span class="badge badge-amber">${p.isAffiliate ? 'Partner' : 'Recommended'}</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+        <span class="gpu-card-title">${escapeHtml(p.name)}</span>
+        <span class="gpu-card-meta">${p.isAffiliate ? 'Partner link' : 'Official link'}</span>
       </div>
       <p>${escapeHtml(p.badge)}</p>
-      <a class="btn btn-amber btn-sm" href="${escapeHtml(p.url)}" target="_blank" rel="${affiliateRel(p)}" data-verified-external="1">${escapeHtml(p.cta)}</a>
+      <a class="btn btn-secondary btn-sm" style="align-self:flex-start;" href="${escapeHtml(p.url)}" target="_blank" rel="${affiliateRel(p)}" data-verified-external="1">${escapeHtml(shortLabel[p.key] || 'Open provider')}</a>
     </div>`
       )
       .join('\n')}
