@@ -131,8 +131,37 @@ function renderHomepage(ctx, topPairs) {
     batchOutputPer1M: m.batchOutputPer1M,
     contextLength: m.contextLength,
     intelligenceIndex: m.benchmarks.intelligenceIndex,
+    codingIndex: m.benchmarks.codingIndex,
     isOpenWeight: m.isOpenWeight,
   }));
+
+  const paretoSlim = priorityModels
+    .filter(
+      (m) =>
+        m.benchmarks.intelligenceIndex !== null ||
+        m.benchmarks.codingIndex !== null ||
+        m.benchmarks.topArenaElo !== null
+    )
+    .map((m) => ({
+      slug: m.slug,
+      shortName: shortModelName(m.name),
+      provider: m.provider,
+      blendedPer1M: m.blendedPer1M,
+      inputPer1M: m.inputPer1M,
+      outputPer1M: m.outputPer1M,
+      contextLength: m.contextLength,
+      isOpenWeight: Boolean(m.isOpenWeight),
+      hasTools: Boolean(m.modalities?.hasTools),
+      intel: m.benchmarks.intelligenceIndex,
+      coding: m.benchmarks.codingIndex,
+      elo: m.benchmarks.topArenaElo,
+      valueScore: m.valueScore,
+    }));
+
+  const providerOptions = [...new Set(priorityModels.map((m) => m.provider))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+    .join('\n');
 
   const benchmarkedCount = models.filter((m) => m.benchmarks.intelligenceIndex !== null).length;
   const openCount = models.filter((m) => m.isOpenWeight).length;
@@ -144,18 +173,26 @@ function renderHomepage(ctx, topPairs) {
     .map((m) => {
       const sName = shortModelName(m.name);
       const intel = m.benchmarks.intelligenceIndex;
+      const coding = m.benchmarks.codingIndex;
       const val = m.valueScore;
+      const hasCache = m.cacheReadPer1M !== null;
+      const hasBatch = m.batchInputPer1M !== null;
+      const hasTools = Boolean(m.modalities?.hasTools);
+      const hasJson = Boolean(m.modalities?.hasStructuredOutputs);
+      const hasReasoning = Boolean(m.modalities?.hasReasoning);
       const searchStr = `${m.name} ${m.provider} ${m.id}`.toLowerCase();
-      return `<tr data-search="${escapeHtml(searchStr)}" data-open="${m.isOpenWeight ? '1' : '0'}" data-vision="${m.modalities.hasVision ? '1' : '0'}" data-ctx="${m.contextLength}" data-intel="${intel ?? 0}" data-value="${val ?? 0}" data-input="${m.inputPer1M}" data-output="${m.outputPer1M}" data-blended="${m.blendedPer1M}">
-        <td>
+      return `<tr data-slug="${escapeHtml(m.slug)}" data-name="${escapeHtml(sName)}" data-provider="${escapeHtml(m.provider)}" data-search="${escapeHtml(searchStr)}" data-open="${m.isOpenWeight ? '1' : '0'}" data-vision="${m.modalities.hasVision ? '1' : '0'}" data-reasoning="${hasReasoning ? '1' : '0'}" data-tools="${hasTools ? '1' : '0'}" data-json="${hasJson ? '1' : '0'}" data-batch="${hasBatch ? '1' : '0'}" data-has-cache="${hasCache ? '1' : '0'}" data-cache="${hasCache ? m.cacheReadPer1M : ''}" data-ctx="${m.contextLength}" data-coding="${coding ?? ''}" data-intel="${intel ?? ''}" data-value="${val ?? ''}" data-input="${m.inputPer1M}" data-output="${m.outputPer1M}" data-blended="${m.blendedPer1M}">
+        <td class="cmp-check-cell"><input type="checkbox" data-cmp-check="${escapeHtml(m.slug)}" aria-label="Select ${escapeHtml(sName)} to compare" /></td>
+        <th scope="row" class="sticky-col">
           <a class="model-cell-title" href="${escapeHtml(urlFor(`/models/${m.slug}/`))}">${escapeHtml(sName)}</a>
           <span class="model-cell-sub">${escapeHtml(m.provider)}${m.isOpenWeight ? ' · Open-weight' : ''}${m.modalities.hasVision ? ' · Vision' : ''}</span>
-        </td>
+        </th>
         <td class="right num">${escapeHtml(formatPer1M(m.inputPer1M))}</td>
         <td class="right num">${escapeHtml(formatPer1M(m.outputPer1M))}</td>
         <td class="right num text-strong">${escapeHtml(formatPer1M(m.blendedPer1M))}</td>
         <td class="right num">${escapeHtml(formatPer1M(m.cacheReadPer1M))}</td>
         <td class="right num">${escapeHtml(formatContext(m.contextLength))}</td>
+        <td class="right num">${coding !== null ? coding : '—'}</td>
         <td class="right num">${intel !== null ? intel : '—'}</td>
         <td class="right num">${val !== null ? `<span class="text-signal">${val}</span>` : '—'}</td>
       </tr>`;
@@ -165,18 +202,44 @@ function renderHomepage(ctx, topPairs) {
   const bodyHtml = `<section class="hero">
     <div class="container">
       <h1>Compare live LLM API costs before you ship.</h1>
-      <p class="hero-sub">Daily token rates, prompt-cache discounts, and self-hosted GPU break-even numbers across ${escapeHtml(models.length)} models.</p>
+      <p class="hero-sub">Daily token rates, multi-turn agent loop modeling, prompt-cache discounts, and self-hosted GPU break-even numbers across ${escapeHtml(models.length)} models.</p>
 
       <div class="calc-shell" id="hero-calc">
         <div class="calc-controls">
-          <h2 style="font-size:1.0625rem;margin:0 0 16px;">Monthly cost simulator</h2>
-          <div class="control-group"><div class="control-label"><span>Requests per day</span><span class="control-value" id="hc-rpd-val">10,000/day</span></div><input id="hc-rpd" type="range" min="0" max="12" step="1" value="6" /></div>
-          <div class="control-group"><div class="control-label"><span>Average input tokens</span><span class="control-value" id="hc-in-val">1,500 tok</span></div><input id="hc-in" type="range" min="100" max="50000" step="100" value="1500" /></div>
-          <div class="control-group"><div class="control-label"><span>Average output tokens</span><span class="control-value" id="hc-out-val">500 tok</span></div><input id="hc-out" type="range" min="50" max="10000" step="50" value="500" /></div>
-          <div class="control-group"><div class="control-label"><span>Prompt cache hit rate</span><span class="control-value" id="hc-cache-val">30%</span></div><input id="hc-cache" type="range" min="0" max="90" step="5" value="30" /></div>
+          <h2 style="font-size:1.0625rem;margin:0 0 12px;">Workload cost simulator</h2>
+          <div class="preset-row" role="group" aria-label="Workload presets">
+            <button class="preset-btn active" type="button" data-preset="chat">Chat</button>
+            <button class="preset-btn" type="button" data-preset="rag">RAG</button>
+            <button class="preset-btn" type="button" data-preset="agent">Agent</button>
+            <button class="preset-btn" type="button" data-preset="batch">Batch</button>
+          </div>
+          <div class="control-group"><div class="control-label"><span>Tasks per day</span><span class="control-value" id="hc-rpd-val">10,000/day</span></div><input id="hc-rpd" type="range" min="0" max="12" step="1" value="6" /></div>
+          <div class="control-group"><div class="control-label"><span>Turns / agent steps</span><span class="control-value" id="hc-turns-val">1 turn</span></div><input id="hc-turns" type="range" min="1" max="20" step="1" value="1" /></div>
+          <div class="control-group"><div class="control-label"><span>Base input tokens</span><span class="control-value" id="hc-in-val">1,500 tok</span></div><input id="hc-in" type="range" min="100" max="50000" step="100" value="1500" /></div>
+          <div class="control-group"><div class="control-label"><span>Output tokens / turn</span><span class="control-value" id="hc-out-val">500 tok</span></div><input id="hc-out" type="range" min="50" max="10000" step="50" value="500" /></div>
+          <div class="control-group"><div class="control-label"><span>Prompt cache hit rate</span><span class="control-value" id="hc-cache-val">30%</span></div><input id="hc-cache" type="range" min="0" max="95" step="5" value="30" /></div>
           <label class="toggle-row" for="hc-batch"><span>Use Batch pricing when offered</span><input id="hc-batch" type="checkbox" /></label>
+          <details class="prompt-drawer">
+            <summary>Measure a prompt locally</summary>
+            <textarea class="prompt-box" id="hc-prompt-text" placeholder="Paste a system prompt or JSON tool schema to estimate tokens locally…"></textarea>
+            <div class="prompt-stats">
+              <span id="hc-prompt-stats">0 tokens · 0 chars</span>
+              <button class="btn btn-secondary btn-xs" type="button" id="hc-apply-tokens">Use token count</button>
+            </div>
+          </details>
         </div>
         <div class="card">
+          <div class="calc-head-bar">
+            <div class="unit-seg" role="group" aria-label="Cost display unit">
+              <button class="unit-btn active" type="button" data-unit="monthly">Monthly</button>
+              <button class="unit-btn" type="button" data-unit="per1k">Per 1K tasks</button>
+              <button class="unit-btn" type="button" data-unit="perDollar">Tasks / $1</button>
+            </div>
+            <div class="util-actions">
+              <button class="btn btn-secondary btn-xs" type="button" id="hc-share-btn">Copy link</button>
+              <button class="btn btn-secondary btn-xs" type="button" id="hc-md-btn">Copy Markdown</button>
+            </div>
+          </div>
           <p class="calc-summary" id="hc-summary">Calculating live model costs…</p>
           <div class="bar-list" id="hc-bars"></div>
         </div>
@@ -205,37 +268,90 @@ function renderHomepage(ctx, topPairs) {
   <div class="container">
     ${renderAdSlot(ctx, 'home-mid')}
 
+    <section class="section" id="value-frontier">
+      <div class="section-head">
+        <div>
+          <h2>Quality versus price frontier</h2>
+          <p class="section-desc">Log-scale blended price per 1M tokens plotted against independent benchmarks. Highlighted nodes form the Pareto frontier.</p>
+        </div>
+      </div>
+      <div class="pareto-card">
+        <div class="pareto-toolbar">
+          <div class="pareto-group" role="group" aria-label="Benchmark metric">
+            <button class="preset-btn active" type="button" data-pareto-metric="intel">Intelligence</button>
+            <button class="preset-btn" type="button" data-pareto-metric="coding">Coding Agent</button>
+            <button class="preset-btn" type="button" data-pareto-metric="elo">Arena Elo</button>
+          </div>
+          <div class="pareto-group" role="group" aria-label="Model scope">
+            <button class="preset-btn active" type="button" data-pareto-scope="all">All models</button>
+            <button class="preset-btn" type="button" data-pareto-scope="open">Open-weight</button>
+            <button class="preset-btn" type="button" data-pareto-scope="tools">Tool calling</button>
+          </div>
+        </div>
+        <div class="pareto-svg-wrap" id="pareto-svg-wrap" role="img" aria-label="Scatter plot comparing model benchmark scores against blended price per million tokens"></div>
+        <div class="pareto-legend">
+          <span class="pareto-legend-item"><span class="legend-swatch frontier"></span>Pareto frontier</span>
+          <span class="pareto-legend-item"><span class="legend-swatch"></span>Standard model</span>
+          <span class="pareto-legend-item"><span class="legend-swatch open"></span>Outlined ring = open-weight</span>
+        </div>
+        <div class="pareto-readout" id="pareto-readout">Select or hover any point to inspect cost efficiency and pin to compare.</div>
+      </div>
+    </section>
+
     <section class="section" id="leaderboard">
       <div class="section-head">
         <div>
-          <h2>Pricing and intelligence table</h2>
-          <p class="section-desc">Top ${priorityModels.length} tracked models. Select any column heading to sort.</p>
+          <h2 id="lb-heading">Pricing and intelligence table</h2>
+          <p class="section-desc">Top ${priorityModels.length} tracked models. Check up to 3 models to compare side-by-side.</p>
         </div>
         <span id="lb-count" class="text-dim" style="font-size:0.875rem;">Showing ${priorityModels.length} of ${priorityModels.length} models</span>
       </div>
       <div class="table-toolbar">
-        <div class="filter-tabs" role="tablist" aria-label="Filter models">
-          <button class="tab-btn active" type="button" data-lb-filter="all">All</button>
-          <button class="tab-btn" type="button" data-lb-filter="value">Best value</button>
-          <button class="tab-btn" type="button" data-lb-filter="bench">Benchmarked</button>
-          <button class="tab-btn" type="button" data-lb-filter="open">Open-weight</button>
-          <button class="tab-btn" type="button" data-lb-filter="vision">Multimodal</button>
-          <button class="tab-btn" type="button" data-lb-filter="ctx1m">1M+ context</button>
+        <div class="filter-tabs-row">
+          <div class="filter-tabs" role="tablist" aria-label="Filter models">
+            <button class="tab-btn active" type="button" data-lb-filter="all">All</button>
+            <button class="tab-btn" type="button" data-lb-filter="value">Best value</button>
+            <button class="tab-btn" type="button" data-lb-filter="coding">Coding</button>
+            <button class="tab-btn" type="button" data-lb-filter="reasoning">Reasoning</button>
+            <button class="tab-btn" type="button" data-lb-filter="open">Open-weight</button>
+            <button class="tab-btn" type="button" data-lb-filter="vision">Vision</button>
+            <button class="tab-btn" type="button" data-lb-filter="batch">Batch</button>
+            <button class="tab-btn" type="button" data-lb-filter="ctx1m">1M+ ctx</button>
+            <button class="tab-btn" type="button" data-lb-filter="under1">Under $1</button>
+          </div>
         </div>
-        <input class="search-box" type="search" id="lb-search" placeholder="Filter by model or provider" aria-label="Filter models" />
+        <div class="toolbar-controls">
+          <div class="toolbar-selects">
+            <select class="toolbar-select" id="lb-provider" aria-label="Filter by provider">
+              <option value="all">All providers</option>
+              ${providerOptions}
+            </select>
+            <select class="toolbar-select" id="lb-cap" aria-label="Filter by capability">
+              <option value="all">All capabilities</option>
+              <option value="tools">Tool calling</option>
+              <option value="json">Structured JSON</option>
+              <option value="cache">Prompt caching</option>
+            </select>
+          </div>
+          <input class="search-box" type="search" id="lb-search" placeholder="Filter model or provider (/)" aria-label="Filter models" />
+        </div>
       </div>
-      <div class="table-wrap">
+      <div id="lb-sort-status" class="sr-only" role="status" aria-live="polite"></div>
+      <div class="table-wrap table-wrap-sticky" tabindex="0" role="region" aria-labelledby="lb-heading">
         <table id="leaderboard-table">
+          <caption class="sr-only">Live LLM API pricing, context length, coding agent index, intelligence index, and value scores</caption>
           <thead>
             <tr>
-              <th>Model</th>
-              <th class="right sortable" data-sort="input" aria-sort="none">Input / 1M</th>
-              <th class="right sortable" data-sort="output" aria-sort="none">Output / 1M</th>
-              <th class="right sortable" data-sort="blended" aria-sort="none">Blended / 1M</th>
-              <th class="right">Cache read</th>
-              <th class="right sortable" data-sort="ctx" aria-sort="none">Context</th>
-              <th class="right sortable" data-sort="intel" aria-sort="descending">Intelligence</th>
-              <th class="right sortable" data-sort="value" aria-sort="none">Value</th>
+              <th scope="col" class="cmp-check-cell"><span class="sr-only">Compare</span></th>
+              <th scope="col" class="sticky-col">Model</th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="input" aria-description="Sortable">Input / 1M<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="output" aria-description="Sortable">Output / 1M<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="blended" aria-description="Sortable">Blended / 1M<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="cache" aria-description="Sortable">Cache read<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="ctx" aria-description="Sortable">Context<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="coding" aria-description="Sortable">Coding<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right" aria-sort="descending"><button type="button" class="th-sort-btn" data-sort="intel" aria-description="Sortable">Intelligence<span class="sort-glyph" aria-hidden="true"></span></button></th>
+              <th scope="col" class="right"><button type="button" class="th-sort-btn" data-sort="value" aria-description="Sortable">Value<span class="sort-glyph" aria-hidden="true"></span></button></th>
             </tr>
           </thead>
           <tbody>
@@ -244,6 +360,15 @@ function renderHomepage(ctx, topPairs) {
         </table>
       </div>
     </section>
+
+    <aside class="compare-tray" id="compare-tray" hidden aria-label="Model comparison basket">
+      <div class="compare-tray-chips" id="compare-tray-chips"></div>
+      <div class="util-actions">
+        <button class="btn btn-secondary btn-xs" type="button" id="tray-clear-btn">Clear</button>
+        <button class="btn btn-secondary btn-xs" type="button" id="tray-md-btn">Copy Markdown</button>
+        <a class="btn btn-primary btn-xs" id="tray-compare-link" href="${escapeHtml(urlFor('/compare/'))}">Compare</a>
+      </div>
+    </aside>
 
     <section class="section">
       <div class="section-head">
@@ -299,7 +424,7 @@ function renderHomepage(ctx, topPairs) {
     activeNav: 'home',
     bodyHtml,
     ctx,
-    pageData: { heroModels: heroSlim },
+    pageData: { heroModels: heroSlim, paretoModels: paretoSlim },
     jsonLd: [
       {
         '@context': 'https://schema.org',
@@ -445,6 +570,26 @@ console.log(res.choices[0].message.content);`;
     },
   ];
 
+  const benchItems = [
+    { label: 'Intelligence Index', value: m.benchmarks.intelligenceIndex, max: 100 },
+    { label: 'Coding Agent Index', value: m.benchmarks.codingIndex, max: 100 },
+    { label: 'Engineering Index', value: m.benchmarks.engineeringIndex, max: 100 },
+    { label: 'Finance & Accounting', value: m.benchmarks.financeIndex, max: 100 },
+    { label: 'Legal Reasoning', value: m.benchmarks.legalIndex, max: 100 },
+    { label: 'Cybersecurity Index', value: m.benchmarks.cyberIndex, max: 100 },
+    { label: 'Multilingual Index', value: m.benchmarks.multilingualIndex, max: 100 },
+    { label: 'Design Arena Elo', value: m.benchmarks.topArenaElo, max: 1700 },
+  ].filter((b) => b.value !== null && b.value !== undefined);
+
+  const capBadges = [
+    m.modalities?.hasTools ? 'Tool calling' : null,
+    m.modalities?.hasStructuredOutputs ? 'Structured JSON' : null,
+    m.modalities?.hasReasoning ? 'Reasoning' : null,
+    m.modalities?.hasVision ? 'Vision' : null,
+    m.cacheReadPer1M !== null ? 'Prompt cache' : null,
+    m.batchInputPer1M !== null ? 'Batch 50%' : null,
+  ].filter(Boolean);
+
   const bodyHtml = `<div class="container">
     ${renderBreadcrumbs([
       { label: 'Home', href: '/' },
@@ -452,9 +597,14 @@ console.log(res.choices[0].message.content);`;
       { label: sName },
     ], ctx.urlFor)}
 
-    <p class="meta-line">${escapeHtml(m.provider)} · ${m.isOpenWeight ? 'Open-weight' : 'Proprietary API'}${m.modalities.hasVision ? ' · Vision' : ''}${m.modalities.hasReasoning ? ' · Reasoning' : ''}${m.benchmarks.intelligenceIndex ? ` · Intelligence ${m.benchmarks.intelligenceIndex}` : ''}</p>
+    <p class="meta-line">${escapeHtml(m.provider)} · ${m.isOpenWeight ? 'Open-weight' : 'Proprietary API'}${m.benchmarks.intelligenceIndex ? ` · Intelligence ${m.benchmarks.intelligenceIndex}` : ''}${m.benchmarks.codingIndex ? ` · Coding ${m.benchmarks.codingIndex}` : ''}</p>
 
     <h1>${escapeHtml(sName)} API Pricing${m.isOpenWeight ? ' and VRAM' : ''}</h1>
+    <div class="model-id-bar">
+      <code>${escapeHtml(m.id)}</code>
+      <button class="btn btn-secondary btn-xs" type="button" data-copy-text="${escapeHtml(m.id)}">Copy ID</button>
+      ${capBadges.map((tag) => `<span class="badge">${escapeHtml(tag)}</span>`).join('')}
+    </div>
     <p class="hero-sub">${escapeHtml(m.description || `Live token pricing, caching discounts, context window specs, and interactive monthly cost calculator for ${sName} (${m.id}).`)}</p>
 
     <div class="stats-grid">
@@ -464,21 +614,48 @@ console.log(res.choices[0].message.content);`;
       <div class="stat-card"><div class="stat-label">Context Window</div><div class="stat-value">${escapeHtml(formatContext(m.contextLength))}</div><div class="stat-sub">${m.maxCompletionTokens ? `Max out: ${formatContext(m.maxCompletionTokens)}` : 'Live spec'}</div></div>
     </div>
 
+    ${benchItems.length ? `
+    <section class="section">
+      <h2>Empirical Benchmark Profile</h2>
+      <div class="bench-list">
+        ${benchItems
+          .map((b) => {
+            const pct = Math.max(4, Math.min(100, Math.round((Number(b.value) / b.max) * 100)));
+            return `<div class="bench-row">
+              <div class="bench-row-top">
+                <span class="bench-row-label">${escapeHtml(b.label)}</span>
+                <span class="bench-row-val">${escapeHtml(b.value)}</span>
+              </div>
+              <div class="bench-track"><div class="bench-fill" style="width:${pct}%"></div></div>
+            </div>`;
+          })
+          .join('\n')}
+      </div>
+    </section>` : ''}
+
     <section class="section">
       <h2>Interactive Monthly TCO Calculator</h2>
       <div class="calc-shell" id="model-tco-calc" data-gpu-monthly="${gpuTier ? gpuTier.monthly24x7Usd : 0}" data-gpu-name="${escapeHtml(gpuTier ? gpuTier.name : '')}">
         <div class="calc-controls">
-          <div class="control-group"><div class="control-label"><span>Requests / Day</span><span class="control-value" id="mc-rpd-val">5,000/day</span></div><input id="mc-rpd" type="range" min="100" max="200000" step="100" value="5000" /></div>
-          <div class="control-group"><div class="control-label"><span>Avg Input Tokens</span><span class="control-value" id="mc-in-val">1,500 tok</span></div><input id="mc-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
-          <div class="control-group"><div class="control-label"><span>Avg Output Tokens</span><span class="control-value" id="mc-out-val">500 tok</span></div><input id="mc-out" type="range" min="50" max="8000" step="50" value="500" /></div>
-          <div class="control-group"><div class="control-label"><span>Cache Hit Rate</span><span class="control-value" id="mc-cache-val">25%</span></div><input id="mc-cache" type="range" min="0" max="90" step="5" value="25" /></div>
+          <div class="control-group"><div class="control-label"><span>Tasks / Day</span><span class="control-value" id="mc-rpd-val">5,000/day</span></div><input id="mc-rpd" type="range" min="100" max="200000" step="100" value="5000" /></div>
+          <div class="control-group"><div class="control-label"><span>Turns / Task</span><span class="control-value" id="mc-turns-val">1 turn</span></div><input id="mc-turns" type="range" min="1" max="20" step="1" value="1" /></div>
+          <div class="control-group"><div class="control-label"><span>Base Input Tokens</span><span class="control-value" id="mc-in-val">1,500 tok</span></div><input id="mc-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
+          <div class="control-group"><div class="control-label"><span>Output Tokens / Turn</span><span class="control-value" id="mc-out-val">500 tok</span></div><input id="mc-out" type="range" min="50" max="8000" step="50" value="500" /></div>
+          <div class="control-group"><div class="control-label"><span>Cache Hit Rate</span><span class="control-value" id="mc-cache-val">25%</span></div><input id="mc-cache" type="range" min="0" max="95" step="5" value="25" /></div>
           ${m.batchInputPer1M ? `<label class="toggle-row" for="mc-batch"><span>Use Batch Pricing (${escapeHtml(formatPer1M(m.batchInputPer1M))}/1M)</span><input id="mc-batch" type="checkbox" /></label>` : ''}
         </div>
         <div class="card">
+          <div class="calc-head-bar">
+            <span class="text-strong" style="font-size:0.95rem;">Projected bill</span>
+            <div class="util-actions">
+              <button class="btn btn-secondary btn-xs" type="button" id="mc-share-btn">Copy link</button>
+              <button class="btn btn-secondary btn-xs" type="button" id="mc-md-btn">Copy Markdown</button>
+            </div>
+          </div>
           <div class="result-grid">
             <div class="result-box highlight"><div class="result-k">Estimated Monthly Bill</div><div class="result-v" id="mc-monthly">—</div></div>
             <div class="result-box"><div class="result-k">Annualized Run-Rate</div><div class="result-v" id="mc-annual">—</div></div>
-            <div class="result-box"><div class="result-k">Cost / Request</div><div class="result-v" id="mc-per-req">—</div></div>
+            <div class="result-box"><div class="result-k">Cost / Task</div><div class="result-v" id="mc-per-req">—</div></div>
           </div>
           ${gpuTier ? `<p id="mc-breakeven" style="font-size:0.9rem;color:var(--text-muted);background:var(--bg-elevated);padding:10px 12px;border-radius:8px;border:1px solid var(--border);margin:0 0 14px;"></p>` : ''}
           <h3 style="font-size:0.95rem;margin:0 0 10px;">Closest Alternatives (Same Workload)</h3>
@@ -613,7 +790,8 @@ function generateRouterTiers(models, updatedAt) {
   const coding = pickTop(
     [...models].sort(
       (a, b) =>
-        (b.benchmarks.codingIndex ?? -1) - (a.benchmarks.codingIndex ?? -1) ||
+        (b.benchmarks.codingIndex ?? b.benchmarks.engineeringIndex ?? -1) -
+          (a.benchmarks.codingIndex ?? a.benchmarks.engineeringIndex ?? -1) ||
         (b.benchmarks.intelligenceIndex ?? 0) - (a.benchmarks.intelligenceIndex ?? 0) ||
         a.blendedPer1M - b.blendedPer1M
     )
@@ -972,6 +1150,10 @@ function generateCsv(models) {
     'contextLength',
     'isOpenWeight',
     'intelligenceIndex',
+    'codingIndex',
+    'topArenaElo',
+    'hasTools',
+    'hasStructuredOutputs',
     'valueScore',
     'vramQ4GB',
     'recommendedGpuName',
@@ -992,6 +1174,10 @@ function generateCsv(models) {
         m.contextLength,
         m.isOpenWeight,
         m.benchmarks.intelligenceIndex,
+        m.benchmarks.codingIndex,
+        m.benchmarks.topArenaElo,
+        Boolean(m.modalities?.hasTools),
+        Boolean(m.modalities?.hasStructuredOutputs),
         m.valueScore,
         m.vramQ4GB,
         m.recommendedGpuName,

@@ -73,6 +73,17 @@ function slimModel(m) {
     batchOutputPer1M: m.batchOutputPer1M,
     blendedPer1M: m.blendedPer1M,
     contextLength: m.contextLength,
+    intelligenceIndex: m.benchmarks?.intelligenceIndex ?? null,
+    codingIndex: m.benchmarks?.codingIndex ?? null,
+    engineeringIndex: m.benchmarks?.engineeringIndex ?? null,
+    topArenaElo: m.benchmarks?.topArenaElo ?? null,
+    isOpenWeight: Boolean(m.isOpenWeight),
+    vramQ4GB: m.vramQ4GB ?? null,
+    recommendedGpuName: m.recommendedGpuName ?? null,
+    hasTools: Boolean(m.modalities?.hasTools),
+    hasStructuredOutputs: Boolean(m.modalities?.hasStructuredOutputs),
+    hasReasoning: Boolean(m.modalities?.hasReasoning),
+    hasVision: Boolean(m.modalities?.hasVision),
   };
 }
 
@@ -85,6 +96,8 @@ export function renderCompareHub(pairs, ctx) {
   const optsBHtml = allSlim
     .map((m, i) => `<option value="${escapeHtml(m.slug)}"${i === 1 ? ' selected' : ''}>${escapeHtml(m.shortName)} (${escapeHtml(m.provider)}) — $${m.blendedPer1M}/1M</option>`)
     .join('\n');
+
+  const optsCHtml = `<option value="">None (2-model compare)</option>\n` + optsHtml;
 
   const flagshipPairs = pairs.filter((p) => p.category === 'Flagship Head-to-Head');
   const openPairs = pairs.filter((p) => p.category === 'Open-Weight vs Proprietary');
@@ -109,13 +122,31 @@ export function renderCompareHub(pairs, ctx) {
 
   const bodyHtml = `<div class="container">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Compare Models' }], ctx.urlFor)}
-    <h1>Compare Any Two LLM APIs Side-by-Side</h1>
-    <p class="hero-sub">Instant live pricing, context window, caching discount, and monthly cost comparison across ${escapeHtml(ctx.totalModels)} models.</p>
+    <h1>Compare Up to Three LLM APIs Side-by-Side</h1>
+    <p class="hero-sub">Instant live pricing, multi-turn agent loop cost, capabilities, benchmark scores, and VRAM specs across ${escapeHtml(ctx.totalModels)} models.</p>
 
     <div class="card" id="custom-compare-hub">
-      <div class="grid-2" style="margin-bottom:16px;">
+      <div class="calc-head-bar">
+        <span class="text-strong" style="font-size:0.95rem;">Custom 2- or 3-model matrix</span>
+        <div class="util-actions">
+          <button class="btn btn-secondary btn-xs" type="button" id="ch-share-btn">Copy link</button>
+          <button class="btn btn-secondary btn-xs" type="button" id="ch-md-btn">Copy Markdown</button>
+        </div>
+      </div>
+      <div class="grid-3" style="margin-bottom:16px;">
         <div><label class="control-label" for="pick-a">Model A</label><select id="pick-a">${optsHtml}</select></div>
         <div><label class="control-label" for="pick-b">Model B</label><select id="pick-b">${optsBHtml}</select></div>
+        <div><label class="control-label" for="pick-c">Model C (optional)</label><select id="pick-c">${optsCHtml}</select></div>
+      </div>
+      <div class="grid-3" style="margin-bottom:16px;padding:14px 16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);">
+        <div class="control-group" style="margin:0;"><div class="control-label"><span>Tasks / Day</span><span class="control-value" id="ch-rpd-val">10,000/day</span></div><input id="ch-rpd" type="range" min="100" max="200000" step="100" value="10000" /></div>
+        <div class="control-group" style="margin:0;"><div class="control-label"><span>Turns / Task</span><span class="control-value" id="ch-turns-val">1 turn</span></div><input id="ch-turns" type="range" min="1" max="20" step="1" value="1" /></div>
+        <div class="control-group" style="margin:0;"><div class="control-label"><span>Base Input Tok</span><span class="control-value" id="ch-in-val">1,500 tok</span></div><input id="ch-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
+        <div class="control-group" style="margin:0;"><div class="control-label"><span>Output Tok / Turn</span><span class="control-value" id="ch-out-val">500 tok</span></div><input id="ch-out" type="range" min="50" max="8000" step="50" value="500" /></div>
+        <div class="control-group" style="margin:0;"><div class="control-label"><span>Cache Hit Rate</span><span class="control-value" id="ch-cache-val">30%</span></div><input id="ch-cache" type="range" min="0" max="95" step="5" value="30" /></div>
+        <div style="display:flex;align-items:flex-end;">
+          <label class="toggle-row" for="ch-batch" style="inline-size:100%;"><span>Use Batch pricing</span><input id="ch-batch" type="checkbox" /></label>
+        </div>
       </div>
       <div id="pick-output"></div>
     </div>
@@ -199,6 +230,13 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
         <div class="control-group"><div class="control-label"><span>Cache Hit Rate</span><span class="control-value" id="cc-cache-val">25%</span></div><input id="cc-cache" type="range" min="0" max="90" step="5" value="25" /></div>
       </div>
       <div class="card">
+        <div class="calc-head-bar">
+          <span class="text-strong" style="font-size:0.95rem;">Monthly workload delta</span>
+          <div class="util-actions">
+            <button class="btn btn-secondary btn-xs" type="button" id="cc-share-btn">Copy link</button>
+            <button class="btn btn-secondary btn-xs" type="button" id="cc-md-btn">Copy Markdown</button>
+          </div>
+        </div>
         <div class="result-grid">
           <div class="result-box"><div class="result-k">${escapeHtml(nameA)} / Mo</div><div class="result-v" id="cc-cost-a">—</div></div>
           <div class="result-box"><div class="result-k">${escapeHtml(nameB)} / Mo</div><div class="result-v" id="cc-cost-b">—</div></div>
@@ -231,9 +269,13 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
             <tr><td>Batch Input / 1M</td><td class="num">${escapeHtml(formatPer1M(a.batchInputPer1M))}</td><td class="num">${escapeHtml(formatPer1M(b.batchInputPer1M))}</td></tr>
             <tr><td>Context Window</td><td class="num">${escapeHtml(formatContext(a.contextLength))}</td><td class="num">${escapeHtml(formatContext(b.contextLength))}</td></tr>
             <tr><td>Intelligence Index</td><td class="num">${intelA ?? '—'}</td><td class="num">${intelB ?? '—'}</td></tr>
+            <tr><td>Coding Agent Index</td><td class="num">${a.benchmarks.codingIndex ?? '—'}</td><td class="num">${b.benchmarks.codingIndex ?? '—'}</td></tr>
+            <tr><td>Engineering Index</td><td class="num">${a.benchmarks.engineeringIndex ?? '—'}</td><td class="num">${b.benchmarks.engineeringIndex ?? '—'}</td></tr>
+            <tr><td>Design Arena Elo</td><td class="num">${a.benchmarks.topArenaElo ?? '—'}</td><td class="num">${b.benchmarks.topArenaElo ?? '—'}</td></tr>
+            <tr><td>Capabilities</td><td>${[a.modalities?.hasTools ? 'Tools' : null, a.modalities?.hasStructuredOutputs ? 'JSON' : null, a.modalities?.hasReasoning ? 'Reasoning' : null, a.modalities?.hasVision ? 'Vision' : null].filter(Boolean).join(' · ') || 'Text'}</td><td>${[b.modalities?.hasTools ? 'Tools' : null, b.modalities?.hasStructuredOutputs ? 'JSON' : null, b.modalities?.hasReasoning ? 'Reasoning' : null, b.modalities?.hasVision ? 'Vision' : null].filter(Boolean).join(' · ') || 'Text'}</td></tr>
             <tr><td>Weights License</td><td>${a.isOpenWeight ? 'Open-Weight' : 'Proprietary API'}</td><td>${b.isOpenWeight ? 'Open-Weight' : 'Proprietary API'}</td></tr>
             <tr><td>Est. Q4 VRAM</td><td>${a.vramQ4GB ? `${a.vramQ4GB} GB (${escapeHtml(a.recommendedGpuName)})` : '—'}</td><td>${b.vramQ4GB ? `${b.vramQ4GB} GB (${escapeHtml(b.recommendedGpuName)})` : '—'}</td></tr>
-            <tr><td>Detail Pages</td><td><a href="${escapeHtml(ctx.urlFor(`/models/${a.slug}/`))}">View ${escapeHtml(nameA)} →</a></td><td><a href="${escapeHtml(ctx.urlFor(`/models/${b.slug}/`))}">View ${escapeHtml(nameB)} →</a></td></tr>
+            <tr><td>Detail Pages</td><td><a href="${escapeHtml(ctx.urlFor(`/models/${a.slug}/`))}">Inspect ${escapeHtml(nameA)}</a></td><td><a href="${escapeHtml(ctx.urlFor(`/models/${b.slug}/`))}">Inspect ${escapeHtml(nameB)}</a></td></tr>
           </tbody>
         </table>
       </div>

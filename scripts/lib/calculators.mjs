@@ -10,6 +10,13 @@ import {
 
 export const CALCULATOR_META = [
   {
+    slug: 'prompt-token-counter-agent-cost',
+    title: 'Prompt Token Counter & Agent Loop Cost Calculator',
+    shortTitle: 'Prompt & Agent Loop',
+    tag: 'Agent FinOps',
+    desc: 'Paste system prompts or JSON tool schemas to estimate token counts, check 1,024-token cache thresholds, and model multi-turn agentic cost compounding.',
+  },
+  {
     slug: 'rag-chatbot-cost',
     title: 'RAG Chatbot API Cost Calculator',
     shortTitle: 'RAG Chatbot Cost',
@@ -93,7 +100,7 @@ export function renderCalculatorsHub(ctx) {
     <div class="section-head" style="margin-top:8px;">
       <div>
         <h1>LLM FinOps & Infrastructure Calculators</h1>
-        <p class="section-desc">8 free, live-priced interactive calculators for developers, AI founders, and infrastructure teams.</p>
+        <p class="section-desc">${CALCULATOR_META.length} free, live-priced interactive calculators for developers, AI founders, and infrastructure teams.</p>
       </div>
     </div>
     <div class="index-ledger">
@@ -112,7 +119,7 @@ export function renderCalculatorsHub(ctx) {
 
   return renderLayout({
     title: 'Free LLM FinOps, VRAM & AI Infrastructure Calculators',
-    description: '8 interactive AI cost calculators: RAG chatbot, coding agent, VRAM GPU sizing, API vs self-hosted break-even, prompt caching, vision PDF OCR, n8n VPS, and SaaS AI margins.',
+    description: `${CALCULATOR_META.length} interactive AI cost calculators: prompt token counter & agent loop, RAG chatbot, coding agent, VRAM GPU sizing, API vs self-hosted break-even, prompt caching, vision PDF OCR, n8n VPS, and SaaS AI margins.`,
     canonicalPath: '/calculators/',
     activeNav: 'calculators',
     bodyHtml,
@@ -132,7 +139,87 @@ export function renderCalculatorPage(calc, ctx) {
   let ctaSection = '';
   let faqs = [];
 
-  if (calc.slug === 'rag-chatbot-cost') {
+  if (calc.slug === 'prompt-token-counter-agent-cost') {
+    calcDataAttr = 'tokenizer';
+    pageData = { calcModels: slimTop.slice(0, 24) };
+    const defaultSysPrompt = `You are a senior customer operations and billing specialist assistant. Always follow company refund, SLA, and escalation rules strictly. Do not fabricate order IDs, tracking numbers, or policy exceptions. Cite the exact policy section for every action you recommend and return concise structured JSON matching the declared tool schema.
+
+Available Tool Schema:
+{
+  "name": "lookup_order_and_refund_policy",
+  "description": "Fetch live order status, shipment carrier scans, line-item totals, discount adjustments, and eligible refund windows by order ID or customer email.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "order_id": { "type": "string", "description": "Canonical order identifier starting with ORD-" },
+      "include_items": { "type": "boolean", "description": "Return SKU-level pricing and return eligibility flags" },
+      "include_tickets": { "type": "boolean", "description": "Attach last 5 support interactions for context" }
+    },
+    "required": ["order_id"]
+  }
+}
+
+Response Rules:
+1. Check whether the order falls inside the 30-day return window before offering a refund.
+2. Flag partial shipments, pre-orders, and digital license keys as non-returnable after download.
+3. Escalate disputes above $500 USD or repeated chargeback threats directly to Tier-2 Risk Review.
+4. Keep every customer-facing answer under 180 words with direct next steps and realistic timelines.
+5. Never expose internal margin calculations, fraud scores, or upstream supplier identifiers.`;
+    const defaultUserTurn = `Order ORD-884192 arrived with a damaged lid. Customer asks for an immediate replacement and partial shipping refund. Tool output: { "status": "delivered", "days_ago": 6, "total_usd": 148.50, "shipping_usd": 12.00, "eligible_return": true }.`;
+    mainWidget = `<div class="calc-shell">
+      <div class="calc-controls">
+        <div class="control-group"><label class="control-label" for="tk-model">Primary Model</label><select id="tk-model">${modelOptions(allTopModels.slice(0, 24))}</select></div>
+        <div class="control-group">
+          <label class="control-label" for="tk-sys"><span>System Prompt / Tool Schema</span><span class="control-value" id="tk-sys-tok">— tok</span></label>
+          <textarea class="prompt-box" id="tk-sys" style="min-block-size:132px;">${escapeHtml(defaultSysPrompt)}</textarea>
+        </div>
+        <div class="control-group">
+          <label class="control-label" for="tk-user"><span>Per-Turn User / Tool Output</span><span class="control-value" id="tk-user-tok">— tok</span></label>
+          <textarea class="prompt-box" id="tk-user" style="min-block-size:84px;">${escapeHtml(defaultUserTurn)}</textarea>
+        </div>
+        <div class="control-group"><div class="control-label"><span>Agent Steps / Turns</span><span class="control-value" id="tk-steps-val">8 steps</span></div><input id="tk-steps" type="range" min="1" max="25" step="1" value="8" /></div>
+        <div class="control-group"><div class="control-label"><span>Workflow Runs / Day</span><span class="control-value" id="tk-runs-val">1,000/day</span></div><input id="tk-runs" type="range" min="50" max="50000" step="50" value="1000" /></div>
+        <div class="control-group"><div class="control-label"><span>Prefix Cache Hit Rate</span><span class="control-value" id="tk-cache-val">80%</span></div><input id="tk-cache" type="range" min="0" max="95" step="5" value="80" /></div>
+        <div class="control-group"><div class="control-label"><span>Avg Output / Step</span><span class="control-value" id="tk-out-val">450 tok</span></div><input id="tk-out" type="range" min="100" max="2000" step="50" value="450" /></div>
+      </div>
+      <div class="card">
+        <div class="calc-head-bar">
+          <span class="text-strong" style="font-size:0.95rem;">Multi-turn compounding analysis</span>
+          <div class="util-actions">
+            <button class="btn btn-secondary btn-xs" type="button" id="tk-md-btn">Copy Markdown</button>
+          </div>
+        </div>
+        <div class="cache-badge-row" id="tk-threshold-banner">Measuring prompt tokens…</div>
+        <div class="result-grid">
+          <div class="result-box highlight"><div class="result-k">Cached Agent Monthly</div><div class="result-v" id="tk-monthly-cached">—</div><div class="result-s" id="tk-per-run">—</div></div>
+          <div class="result-box warn"><div class="result-k">Uncached Loop Monthly</div><div class="result-v" id="tk-monthly-uncached">—</div><div class="result-s">Quadratic O(N²) input growth</div></div>
+          <div class="result-box"><div class="result-k">Monthly Cache Savings</div><div class="result-v" id="tk-monthly-saved">—</div><div class="result-s" id="tk-saved-pct">—</div></div>
+        </div>
+        <h3 style="font-size:0.95rem;margin:16px 0 8px;">Step-by-step token &amp; cost compounding (per run)</h3>
+        <div class="table-wrap" style="margin-bottom:18px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th class="right">Cumulative Input</th>
+                <th class="right">Uncached Cost</th>
+                <th class="right">Cached Cost</th>
+              </tr>
+            </thead>
+            <tbody id="tk-step-rows"></tbody>
+          </table>
+        </div>
+        <h3 style="font-size:0.95rem;margin:0 0 10px;">Same pasted workload across leading models</h3>
+        <div class="bar-list" id="tk-compare-bars"></div>
+      </div>
+    </div>`;
+    ctaSection = renderProKitBanner(ctx, true);
+    faqs = [
+      { q: 'Why do agentic loops cost far more than single-turn prompts?', a: 'Every tool-call or conversation turn resends the static system prompt, tool schemas, and all prior turns. Input tokens grow quadratically with step count unless prefix prompt caching reuses the stable prefix at 5%–10% of normal input rates.' },
+      { q: 'What is the 1,024-token prompt caching threshold?', a: 'Most major LLM APIs (including Anthropic and OpenAI tiers) only activate automatic or explicit prefix caching once the shared leading prompt block reaches at least 1,024 tokens. Shorter prefixes pay full input rates on every step.' },
+      { q: 'How accurate is this client-side token estimator?', a: 'It runs 100% locally in your browser without sending your prompt to any server, weighting English words (~1.3 tokens), code/JSON punctuation, numbers, and CJK characters separately. Expect within roughly 5%–12% of BPE tokenizers like tiktoken.' },
+    ];
+  } else if (calc.slug === 'rag-chatbot-cost') {
     calcDataAttr = 'rag';
     pageData = { calcModels: slimTop };
     mainWidget = `<div class="calc-shell">
@@ -189,8 +276,20 @@ export function renderCalculatorPage(calc, ctx) {
     pageData = { gpus: ctx.gpuBenchmarks.gpus };
     mainWidget = `<div class="calc-shell">
       <div class="calc-controls">
-        <div class="control-group"><div class="control-label"><span>Model Parameters</span><span class="control-value" id="vr-params-val">70B</span></div><input id="vr-params" type="range" min="1" max="671" step="1" value="70" /></div>
-        <div class="control-group"><label class="control-label" for="vr-quant">Quantization</label>
+        <div class="control-group"><label class="control-label" for="vr-preset">Architecture Preset</label>
+          <select id="vr-preset">
+            <option value="custom">Custom parameter slider</option>
+            <option value="dense-8">Llama 3.1 / Qwen 8B — Dense</option>
+            <option value="dense-27">Gemma / Mistral 24B–27B — Dense</option>
+            <option value="dense-32">Qwen 32B — Dense</option>
+            <option value="dense-70" selected>Llama 3.3 / Qwen 70B–72B — Dense</option>
+            <option value="moe-109-17">Llama 4 Scout 109B (17B active MoE)</option>
+            <option value="moe-235-22">Qwen3 235B (22B active MoE)</option>
+            <option value="moe-671-37">DeepSeek V3 / R1 671B (37B active MoE)</option>
+          </select>
+        </div>
+        <div class="control-group"><div class="control-label"><span>Total Model Parameters</span><span class="control-value" id="vr-params-val">70B</span></div><input id="vr-params" type="range" min="1" max="671" step="1" value="70" /></div>
+        <div class="control-group"><label class="control-label" for="vr-quant">Weight Quantization</label>
           <select id="vr-quant">
             <option value="fp16">FP16 (16-bit full precision)</option>
             <option value="bf16">BF16 (Brain Float 16)</option>
@@ -201,13 +300,37 @@ export function renderCalculatorPage(calc, ctx) {
             <option value="iq3">IQ3_XS (~3.5-bit ultra-compact)</option>
           </select>
         </div>
+        <div class="control-group"><label class="control-label" for="vr-kv-quant">KV Cache Precision</label>
+          <select id="vr-kv-quant">
+            <option value="fp16" selected>FP16 / BF16 (1.0× default)</option>
+            <option value="fp8">FP8 / Q8_0 (0.5× vLLM / llama.cpp)</option>
+            <option value="q4">Q4_0 (0.28× long-context)</option>
+          </select>
+        </div>
         <div class="control-group"><div class="control-label"><span>Context Length</span><span class="control-value" id="vr-ctx-val">16K</span></div><input id="vr-ctx" type="range" min="4" max="128" step="4" value="16" /></div>
         <div class="control-group"><div class="control-label"><span>Concurrent Requests</span><span class="control-value" id="vr-conc-val">4 users</span></div><input id="vr-conc" type="range" min="1" max="64" step="1" value="4" /></div>
       </div>
       <div class="card">
         <div class="result-grid">
-          <div class="result-box highlight"><div class="result-k">Estimated VRAM Needed</div><div class="result-v" id="vr-total">—</div><div class="result-s" id="vr-breakdown">—</div></div>
-          <div class="result-box" style="grid-column:span 2;"><div class="result-k">Recommended Cloud GPU Tier</div><div class="result-v" id="vr-gpu">—</div><div class="result-s" id="vr-gpu-cost">—</div></div>
+          <div class="result-box highlight" id="vr-total-box"><div class="result-k">Estimated VRAM Needed</div><div class="result-v" id="vr-total">—</div><div class="result-s" id="vr-breakdown">—</div></div>
+          <div class="result-box"><div class="result-k">Recommended Cloud GPU</div><div class="result-v" id="vr-gpu" style="font-size:1.25rem;">—</div><div class="result-s" id="vr-gpu-cost">—</div></div>
+          <div class="result-box"><div class="result-k">Est. Decode Speed</div><div class="result-v" id="vr-speed" style="font-size:1.25rem;">—</div><div class="result-s" id="vr-speed-sub">—</div></div>
+        </div>
+        <div style="margin-block:6px 14px;">
+          <div style="display:flex;justify-content:space-between;font-size:0.8125rem;color:var(--text-muted);">
+            <span>VRAM memory allocation vs recommended GPU</span>
+            <span class="num" id="vr-headroom">—</span>
+          </div>
+          <div class="vram-stack-wrap" id="vr-stack-wrap">
+            <div class="vram-seg-weights" id="vr-stack-weights" style="width:60%;"></div>
+            <div class="vram-seg-kv" id="vr-stack-kv" style="width:20%;"></div>
+            <div class="vram-seg-runtime" id="vr-stack-runtime" style="width:8%;"></div>
+          </div>
+          <div class="vram-legend" id="vr-legend">
+            <span><span class="vram-dot weights"></span>Weights</span>
+            <span><span class="vram-dot kv"></span>KV cache</span>
+            <span><span class="vram-dot runtime"></span>CUDA runtime</span>
+          </div>
         </div>
         <div class="table-wrap" style="margin-top:14px;">
           <table>
@@ -221,8 +344,9 @@ export function renderCalculatorPage(calc, ctx) {
     </div>`;
     ctaSection = `<h2 style="margin-bottom:12px;">Deploy Open-Weight Models on Cloud GPUs</h2>${renderGpuAffiliateGrid(ctx, ['runpod', 'vultr', 'digitalocean'])}`;
     faqs = [
+      { q: 'Why do MoE models like DeepSeek 671B use less KV cache than dense models?', a: 'All total parameters must stay loaded in VRAM, but attention layers and KV caches scale with active architecture dimensions rather than total routed expert weights. MoE presets adjust KV scaling and decode speed estimates accordingly.' },
       { q: 'Does Q4_K_M quantization hurt accuracy noticeably?', a: 'For 7B–70B+ instruction models, Q4_K_M typically preserves 97–99% of FP16 task quality while cutting GPU VRAM requirements by nearly 70%.' },
-      { q: 'Why does KV cache grow with concurrent users?', a: 'Each active request holds attention keys and values for its entire context length. Production engines like vLLM use PagedAttention to share memory efficiently.' },
+      { q: 'When should I enable FP8 KV cache quantization?', a: 'On Hopper/Ada GPUs running vLLM or SGLang, FP8 KV cache halves context memory with minimal perplexity loss, allowing roughly twice the concurrent users per card.' },
     ];
   } else if (calc.slug === 'api-vs-self-hosted-break-even') {
     calcDataAttr = 'breakeven';

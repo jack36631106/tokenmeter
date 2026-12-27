@@ -49,6 +49,7 @@ export const CLIENT_JS = `(() => {
     if (n >= 100) return '$' + n.toFixed(0);
     if (n >= 1) return '$' + n.toFixed(2);
     if (n >= 0.01) return '$' + n.toFixed(3);
+    if (n === 0) return '$0.00';
     return '$' + n.toFixed(4);
   };
 
@@ -77,26 +78,93 @@ export const CLIENT_JS = `(() => {
     window.__tmToastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
+  async function copyText(str, okMsg = 'Copied to clipboard') {
+    try {
+      await navigator.clipboard.writeText(String(str ?? ''));
+      showToast(okMsg);
+    } catch {
+      showToast('Copy failed — select manually');
+    }
+  }
+
+  function estimateTokens(text) {
+    const s = String(text || '');
+    if (!s.trim()) return { chars: 0, words: 0, tokens: 0 };
+    const chars = s.length;
+    const cjk = (s.match(/[\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uac00-\\ud7af]/g) || []).length;
+    const codePunc = (s.match(/[{}\\[\\]()<>:;,"'\\x60~=+\\-*\\/\\\\|&^%$#@!?]/g) || []).length;
+    const numbers = (s.match(/\\d+/g) || []).length;
+    const stripped = s
+      .replace(/[\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uac00-\\ud7af]/g, ' ')
+      .replace(/[{}\\[\\]()<>:;,"'\\x60~=+\\-*\\/\\\\|&^%$#@!?]/g, ' ')
+      .replace(/\\d+/g, ' ');
+    const words = stripped.trim() ? stripped.trim().split(/\\s+/).length : 0;
+    const tokens = Math.max(1, Math.round(words * 1.3 + cjk * 1.15 + codePunc * 0.55 + numbers * 0.9));
+    return { chars, words: (s.trim().match(/\\S+/g) || []).length, tokens };
+  }
+
   function calcMonthlyCost(m, reqPerDay, inTok, outTok, cacheHitPct, useBatch) {
     const monthReqs = reqPerDay * 30;
     const totalInM = (monthReqs * inTok) / 1e6;
     const totalOutM = (monthReqs * outTok) / 1e6;
     const hit = Math.max(0, Math.min(0.95, cacheHitPct / 100));
 
-    let inPrice = m.inputPer1M;
-    let outPrice = m.outputPer1M;
+    let inPrice = Number(m.inputPer1M || 0);
+    let outPrice = Number(m.outputPer1M || 0);
     if (useBatch && m.batchInputPer1M && m.batchOutputPer1M) {
-      inPrice = m.batchInputPer1M;
-      outPrice = m.batchOutputPer1M;
+      inPrice = Number(m.batchInputPer1M);
+      outPrice = Number(m.batchOutputPer1M);
     }
 
     const cachePrice = m.cacheReadPer1M !== null && m.cacheReadPer1M !== undefined
-      ? Math.min(m.cacheReadPer1M, inPrice)
+      ? Math.min(Number(m.cacheReadPer1M), inPrice)
       : inPrice * 0.5;
 
     const effInCost = totalInM * ((1 - hit) * inPrice + hit * cachePrice);
     const effOutCost = totalOutM * outPrice;
     return effInCost + effOutCost;
+  }
+
+  function calcWorkloadMonthly(m, tasksPerDay, turns, baseInTok, outTok, cacheHitPct, useBatch) {
+    const t = Math.max(1, Number(turns || 1));
+    if (t <= 1) {
+      return calcMonthlyCost(m, tasksPerDay, baseInTok, outTok, cacheHitPct, useBatch);
+    }
+    const avgInPerTurn = baseInTok + ((t - 1) / 2) * (outTok + 250);
+    const totalCallsPerDay = tasksPerDay * t;
+    return calcMonthlyCost(m, totalCallsPerDay, avgInPerTurn, outTok, cacheHitPct, useBatch);
+  }
+
+  function readIntParam(params, key, min, max) {
+    const raw = params.get(key);
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return null;
+    return Math.min(max, Math.max(min, Math.round(n)));
+  }
+
+  function writeParams(entries) {
+    try {
+      const url = new URL(window.location.href);
+      for (const [k, v] of Object.entries(entries)) {
+        if (v === null || v === undefined || v === '') url.searchParams.delete(k);
+        else url.searchParams.set(k, String(v));
+      }
+      window.history.replaceState({}, '', url);
+      return url.toString();
+    } catch {
+      return window.location.href;
+    }
+  }
+
+  function reorderRows(container, orderedRows) {
+    if (typeof container.moveBefore === 'function') {
+      for (const row of orderedRows) container.moveBefore(row, null);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const row of orderedRows) frag.appendChild(row);
+      container.appendChild(frag);
+    }
   }
 
   // Theme switcher (light paper / warm obsidian dark)
@@ -108,17 +176,24 @@ export const CLIENT_JS = `(() => {
     if (!themeBtn) return;
     themeBtn.textContent = currentTheme() === 'dark' ? 'Light' : 'Dark';
   };
+  const applyThemeInstant = (theme) => {
+    rootEl.classList.add('theme-switching');
+    rootEl.dataset.theme = theme;
+    syncThemeLabel();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      rootEl.classList.remove('theme-switching');
+    }));
+  };
   try {
     const saved = localStorage.getItem('tm-theme');
-    if (saved === 'light' || saved === 'dark') rootEl.dataset.theme = saved;
+    if (saved === 'light' || saved === 'dark') applyThemeInstant(saved);
   } catch { /* ignore storage errors */ }
   syncThemeLabel();
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
       const next = currentTheme() === 'dark' ? 'light' : 'dark';
-      rootEl.dataset.theme = next;
+      applyThemeInstant(next);
       try { localStorage.setItem('tm-theme', next); } catch { /* ignore */ }
-      syncThemeLabel();
     });
   }
 
@@ -132,49 +207,110 @@ export const CLIENT_JS = `(() => {
     });
   }
 
-  // Copy buttons
-  document.addEventListener('click', async (e) => {
+  // Copy buttons (target element or raw data-copy-text)
+  document.addEventListener('click', (e) => {
+    const btnText = e.target.closest('[data-copy-text]');
+    if (btnText) {
+      copyText(btnText.dataset.copyText || '', 'Copied ID to clipboard');
+      return;
+    }
     const btn = e.target.closest('[data-copy-target]');
     if (!btn) return;
     const target = document.getElementById(btn.dataset.copyTarget);
     if (!target) return;
-    try {
-      await navigator.clipboard.writeText(target.textContent || '');
-      showToast('Copied to clipboard');
-    } catch {
-      showToast('Copy failed — select manually');
-    }
+    copyText(target.textContent || '', 'Copied to clipboard');
   });
+
+  // Global Compare Basket state (used by both Leaderboard & Pareto chart on homepage)
+  let compareTrayApi = null;
 
   // 1) HOMEPAGE HERO MULTI-MODEL CALCULATOR
   const heroCalc = document.getElementById('hero-calc');
   if (heroCalc && Array.isArray(PAGE_DATA.heroModels)) {
     const models = PAGE_DATA.heroModels;
     const rpd = document.getElementById('hc-rpd');
+    const turns = document.getElementById('hc-turns');
     const inT = document.getElementById('hc-in');
     const outT = document.getElementById('hc-out');
     const cache = document.getElementById('hc-cache');
     const batch = document.getElementById('hc-batch');
     const barsEl = document.getElementById('hc-bars');
     const summaryEl = document.getElementById('hc-summary');
+    const presetBtns = Array.from(heroCalc.querySelectorAll('[data-preset]'));
+    const unitBtns = Array.from(heroCalc.querySelectorAll('[data-unit]'));
+    const promptText = document.getElementById('hc-prompt-text');
+    const promptStats = document.getElementById('hc-prompt-stats');
+    const applyTokBtn = document.getElementById('hc-apply-tokens');
+    const shareBtn = document.getElementById('hc-share-btn');
+    const mdBtn = document.getElementById('hc-md-btn');
 
     const logSteps = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
+    const PRESETS = {
+      chat: { rpdIdx: 6, turns: 1, inTok: 1500, outTok: 500, cache: 30, batch: false },
+      rag: { rpdIdx: 5, turns: 3, inTok: 4000, outTok: 400, cache: 45, batch: false },
+      agent: { rpdIdx: 4, turns: 8, inTok: 8000, outTok: 600, cache: 80, batch: false },
+      batch: { rpdIdx: 7, turns: 1, inTok: 2000, outTok: 350, cache: 20, batch: true },
+    };
+
+    let activeUnit = 'monthly';
+    let lastRows = [];
+    let lastMeta = {};
+
+    // Restore state from URL query params
+    const initParams = new URLSearchParams(window.location.search);
+    const pRpd = readIntParam(initParams, 'rpd', 0, logSteps.length - 1);
+    const pTurns = readIntParam(initParams, 'turns', 1, 20);
+    const pIn = readIntParam(initParams, 'in', 100, 50000);
+    const pOut = readIntParam(initParams, 'out', 50, 10000);
+    const pCache = readIntParam(initParams, 'cache', 0, 95);
+    if (pRpd !== null) rpd.value = String(pRpd);
+    if (pTurns !== null && turns) turns.value = String(pTurns);
+    if (pIn !== null) inT.value = String(pIn);
+    if (pOut !== null) outT.value = String(pOut);
+    if (pCache !== null) cache.value = String(pCache);
+    if (initParams.get('batch') === '1' && batch) batch.checked = true;
+    const pUnit = initParams.get('unit');
+    if (pUnit === 'monthly' || pUnit === 'per1k' || pUnit === 'perDollar') {
+      activeUnit = pUnit;
+      unitBtns.forEach((b) => b.classList.toggle('active', b.dataset.unit === activeUnit));
+    }
+
+    const formatHeroMetric = (monthly, monthTasks) => {
+      if (activeUnit === 'per1k') {
+        const per1k = monthTasks > 0 ? (monthly / monthTasks) * 1000 : 0;
+        return fmtUsd(per1k) + '/1K';
+      }
+      if (activeUnit === 'perDollar') {
+        const perTask = monthTasks > 0 ? monthly / monthTasks : 0;
+        const count = perTask > 0 ? 1 / perTask : 0;
+        return (count >= 1000 ? Math.round(count).toLocaleString('en-US') : Math.round(count)) + ' tasks/$1';
+      }
+      return fmtUsd(monthly) + '/mo';
+    };
+
     const renderHero = () => {
       const reqDay = logSteps[Number(rpd.value)] || 10000;
+      const numTurns = Number(turns ? turns.value : 1);
       const inTok = Number(inT.value);
       const outTok = Number(outT.value);
       const cachePct = Number(cache.value);
       const isBatch = Boolean(batch.checked);
+      const monthTasks = reqDay * 30;
 
       document.getElementById('hc-rpd-val').textContent = fmtNum(reqDay) + '/day';
+      if (turns) document.getElementById('hc-turns-val').textContent = numTurns + (numTurns === 1 ? ' turn' : ' turns');
       document.getElementById('hc-in-val').textContent = fmtNum(inTok) + ' tok';
       document.getElementById('hc-out-val').textContent = fmtNum(outTok) + ' tok';
       document.getElementById('hc-cache-val').textContent = cachePct + '%';
 
-      const rows = models.map((m) => ({
-        ...m,
-        monthly: calcMonthlyCost(m, reqDay, inTok, outTok, cachePct, isBatch),
-      })).sort((a, b) => a.monthly - b.monthly);
+      const rows = models.map((m) => {
+        const monthly = calcWorkloadMonthly(m, reqDay, numTurns, inTok, outTok, cachePct, isBatch);
+        const uncached = calcWorkloadMonthly(m, reqDay, numTurns, inTok, outTok, 0, isBatch);
+        return { ...m, monthly, uncached };
+      }).sort((a, b) => a.monthly - b.monthly);
+
+      lastRows = rows;
+      lastMeta = { reqDay, numTurns, inTok, outTok, cachePct, isBatch };
 
       const maxCost = Math.max(...rows.map((r) => r.monthly), 0.01);
       const cheapest = rows[0];
@@ -184,114 +320,575 @@ export const CLIENT_JS = `(() => {
         : 0;
 
       if (summaryEl) {
-        const monthlyM = ((reqDay * 30 * (inTok + outTok)) / 1e6).toFixed(1);
-        summaryEl.innerHTML = '<strong>' + esc(cheapest.shortName) + '</strong> is lowest at <strong class="text-signal">' + fmtUsd(cheapest.monthly) + '/mo</strong> for ' + fmtNum(monthlyM) + 'M tokens — saving up to ' + savingsPct + '% (' + fmtUsd(Math.max(0, priciest.monthly - cheapest.monthly)) + '/mo) versus ' + esc(priciest.shortName) + '.';
+        const avgIn = numTurns > 1 ? inTok + ((numTurns - 1) / 2) * (outTok + 250) : inTok;
+        const monthlyM = ((monthTasks * numTurns * (avgIn + outTok)) / 1e6).toFixed(1);
+        const turnNote = numTurns > 1 ? ' across ' + numTurns + '-turn loops' : '';
+        summaryEl.innerHTML = '<strong>' + esc(cheapest.shortName) + '</strong> is lowest at <strong class="text-signal">' + esc(formatHeroMetric(cheapest.monthly, monthTasks)) + '</strong> (' + fmtNum(monthlyM) + 'M tok/mo' + turnNote + ') — saving up to ' + savingsPct + '% (' + fmtUsd(Math.max(0, priciest.monthly - cheapest.monthly)) + '/mo) versus ' + esc(priciest.shortName) + '.';
       }
 
       barsEl.innerHTML = rows.map((r, i) => {
         const pct = Math.max(3, Math.round((r.monthly / maxCost) * 100));
-        const intel = r.intelligenceIndex ? 'Intelligence ' + r.intelligenceIndex : (r.isOpenWeight ? 'Open-weight' : r.provider);
+        const intel = r.intelligenceIndex ? 'Intel ' + r.intelligenceIndex : (r.isOpenWeight ? 'Open-weight' : r.provider);
         const batchBadge = isBatch && r.batchInputPer1M ? ' · Batch' : '';
+        const cacheNote = numTurns > 1 && cachePct > 0 && r.uncached > r.monthly
+          ? ' · Cache saves ' + fmtUsd(r.uncached - r.monthly)
+          : '';
         return '<div class="bar-item' + (i === 0 ? ' winner' : '') + '">'
           + '<div class="bar-top">'
           + '<span class="bar-name"><a href="' + u('/models/' + safeSlug(r.slug) + '/') + '">' + esc(r.shortName) + '</a></span>'
-          + '<span class="bar-cost">' + fmtUsd(r.monthly) + '/mo</span>'
+          + '<span class="bar-cost">' + esc(formatHeroMetric(r.monthly, monthTasks)) + '</span>'
           + '</div>'
           + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
-          + '<div class="bar-meta"><span>' + esc(r.provider) + ' · ' + esc(intel) + batchBadge + '</span><span>' + fmtUsd(r.monthly * 12) + '/yr · ' + fmtCtx(r.contextLength) + ' ctx</span></div>'
+          + '<div class="bar-meta"><span>' + esc(r.provider) + ' · ' + esc(intel) + batchBadge + esc(cacheNote) + '</span><span>' + fmtUsd(r.monthly * 12) + '/yr · ' + fmtCtx(r.contextLength) + ' ctx</span></div>'
           + '</div>';
       }).join('');
     };
 
-    [rpd, inT, outT, cache, batch].forEach((el) => el && el.addEventListener('input', renderHero));
+    presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = PRESETS[btn.dataset.preset];
+        if (!p) return;
+        presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        rpd.value = String(p.rpdIdx);
+        if (turns) turns.value = String(p.turns);
+        inT.value = String(p.inTok);
+        outT.value = String(p.outTok);
+        cache.value = String(p.cache);
+        batch.checked = p.batch;
+        renderHero();
+      });
+    });
+
+    unitBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeUnit = btn.dataset.unit || 'monthly';
+        unitBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        renderHero();
+      });
+    });
+
+    if (promptText && promptStats) {
+      let lastTok = 0;
+      const updatePromptStats = () => {
+        const est = estimateTokens(promptText.value);
+        lastTok = est.tokens;
+        const cacheTag = est.tokens >= 1024 ? ' · Cache eligible' : (est.tokens > 0 ? ' · Below 1,024 cache min' : '');
+        promptStats.textContent = fmtNum(est.tokens) + ' tok · ' + fmtNum(est.chars) + ' chars' + cacheTag;
+      };
+      promptText.addEventListener('input', updatePromptStats);
+      if (applyTokBtn) {
+        applyTokBtn.addEventListener('click', () => {
+          if (lastTok <= 0) {
+            showToast('Paste a prompt first to measure tokens.');
+            return;
+          }
+          const clamped = Math.min(50000, Math.max(100, Math.round(lastTok / 100) * 100));
+          inT.value = String(clamped);
+          presetBtns.forEach((b) => b.classList.remove('active'));
+          renderHero();
+          showToast('Applied ' + fmtNum(clamped) + ' base input tokens');
+        });
+      }
+    }
+
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => {
+        const shareUrl = writeParams({
+          rpd: rpd.value,
+          turns: turns ? turns.value : 1,
+          in: inT.value,
+          out: outT.value,
+          cache: cache.value,
+          batch: batch.checked ? '1' : '',
+          unit: activeUnit === 'monthly' ? '' : activeUnit,
+        });
+        copyText(shareUrl, 'Share link copied');
+      });
+    }
+
+    if (mdBtn) {
+      mdBtn.addEventListener('click', () => {
+        const lines = [
+          '### TokenMeter LLM Cost Estimate',
+          '- Workload: ' + fmtNum(lastMeta.reqDay) + ' tasks/day, ' + lastMeta.numTurns + ' turn(s), ' + fmtNum(lastMeta.inTok) + ' base input / ' + fmtNum(lastMeta.outTok) + ' output tok, ' + lastMeta.cachePct + '% cache hit' + (lastMeta.isBatch ? ' (Batch enabled)' : ''),
+          '',
+          '| Model | Provider | Monthly Est. | Annual Est. | Context |',
+          '| :--- | :--- | ---: | ---: | ---: |',
+          ...lastRows.map((r) => '| ' + r.shortName + ' | ' + r.provider + ' | ' + fmtUsd(r.monthly) + ' | ' + fmtUsd(r.monthly * 12) + ' | ' + fmtCtx(r.contextLength) + ' |'),
+        ];
+        copyText(lines.join('\\n'), 'Markdown table copied');
+      });
+    }
+
+    [rpd, turns, inT, outT, cache, batch].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('input', () => {
+        if (el !== batch) presetBtns.forEach((b) => b.classList.remove('active'));
+        renderHero();
+      });
+    });
     renderHero();
   }
 
-  // 2) HOMEPAGE LEADERBOARD FILTER / SEARCH / SORT
+  // 2) PARETO VALUE FRONTIER SVG CHART
+  const paretoWrap = document.getElementById('pareto-svg-wrap');
+  const paretoReadout = document.getElementById('pareto-readout');
+  if (paretoWrap && Array.isArray(PAGE_DATA.paretoModels)) {
+    const allPareto = PAGE_DATA.paretoModels;
+    const metricBtns = Array.from(document.querySelectorAll('[data-pareto-metric]'));
+    const scopeBtns = Array.from(document.querySelectorAll('[data-pareto-scope]'));
+    let activeMetric = 'intel';
+    let activeScope = 'all';
+    let activeSlug = '';
+
+    const metricLabel = {
+      intel: 'Intelligence Index',
+      coding: 'Coding Agent Index',
+      elo: 'Design Arena Elo',
+    };
+
+    const showNodeReadout = (m) => {
+      if (!m || !paretoReadout) return;
+      activeSlug = m.slug;
+      paretoWrap.querySelectorAll('.pareto-node').forEach((g) => {
+        g.classList.toggle('is-active', g.dataset.paretoSlug === m.slug);
+      });
+      const val = m[activeMetric];
+      const tag = m.isOpenWeight ? ' · Open-weight' : '';
+      const toolTag = m.hasTools ? ' · Tool calling' : '';
+      paretoReadout.innerHTML = '<span><strong>' + esc(m.shortName) + '</strong> (' + esc(m.provider) + tag + toolTag + ') · ' + esc(metricLabel[activeMetric]) + ': <strong>' + esc(val) + '</strong> · Blended: <strong>$' + m.blendedPer1M + '/1M</strong> · ' + fmtCtx(m.contextLength) + ' ctx</span>'
+        + '<span class="util-actions">'
+        + '<button class="btn btn-secondary btn-xs" type="button" data-pin-compare="' + esc(m.slug) + '">Pin to compare</button>'
+        + '<a class="btn btn-primary btn-xs" href="' + u('/models/' + safeSlug(m.slug) + '/') + '">Inspect model</a>'
+        + '</span>';
+    };
+
+    const renderPareto = () => {
+      const filtered = allPareto.filter((m) => {
+        if (m[activeMetric] === null || m[activeMetric] === undefined) return false;
+        if (m.blendedPer1M <= 0) return false;
+        if (activeScope === 'open' && !m.isOpenWeight) return false;
+        if (activeScope === 'tools' && !m.hasTools) return false;
+        return true;
+      });
+
+      if (filtered.length < 2) {
+        paretoWrap.innerHTML = '<p style="color:var(--text-muted);padding:24px 0;margin:0;">Not enough benchmarked models match this filter.</p>';
+        if (paretoReadout) paretoReadout.textContent = 'Switch metric or scope to view the value frontier.';
+        return;
+      }
+
+      const W = 760;
+      const H = 300;
+      const padL = 52;
+      const padR = 24;
+      const padT = 22;
+      const padB = 42;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const xMinRaw = Math.max(0.02, Math.min(...filtered.map((m) => m.blendedPer1M)));
+      const xMaxRaw = Math.min(40, Math.max(...filtered.map((m) => m.blendedPer1M)));
+      const logMin = Math.log10(Math.max(0.02, xMinRaw * 0.8));
+      const logMax = Math.log10(Math.max(xMinRaw * 2, xMaxRaw * 1.25));
+
+      const yVals = filtered.map((m) => Number(m[activeMetric]));
+      const yMinRaw = Math.min(...yVals);
+      const yMaxRaw = Math.max(...yVals);
+      const yPad = Math.max(2, (yMaxRaw - yMinRaw) * 0.12);
+      const yMin = Math.floor(yMinRaw - yPad);
+      const yMax = Math.ceil(yMaxRaw + yPad);
+
+      const xPos = (price) => {
+        const clamped = Math.min(Math.pow(10, logMax), Math.max(Math.pow(10, logMin), price));
+        return padL + ((Math.log10(clamped) - logMin) / (logMax - logMin)) * plotW;
+      };
+      const yPos = (val) => padT + (1 - (val - yMin) / Math.max(1, yMax - yMin)) * plotH;
+
+      // Pareto frontier: ascending price, strictly increasing score
+      const byPrice = [...filtered].sort((a, b) => a.blendedPer1M - b.blendedPer1M || b[activeMetric] - a[activeMetric]);
+      const frontier = [];
+      let bestScore = -Infinity;
+      for (const m of byPrice) {
+        const sc = Number(m[activeMetric]);
+        if (sc > bestScore) {
+          frontier.push(m);
+          bestScore = sc;
+        }
+      }
+      const frontierSet = new Set(frontier.map((m) => m.slug));
+
+      // Grid ticks
+      const xTicks = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20].filter((t) => Math.log10(t) >= logMin && Math.log10(t) <= logMax);
+      const yTicks = [];
+      const yStep = Math.max(1, Math.round((yMax - yMin) / 4));
+      for (let v = yMin; v <= yMax; v += yStep) yTicks.push(v);
+
+      const gridSvg = [
+        ...yTicks.map((v) => '<line class="grid-line" x1="' + padL + '" y1="' + yPos(v).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yPos(v).toFixed(1) + '" />'
+          + '<text class="axis-text" x="' + (padL - 8) + '" y="' + (yPos(v) + 4).toFixed(1) + '" text-anchor="end">' + v + '</text>'),
+        ...xTicks.map((t) => '<line class="grid-line" x1="' + xPos(t).toFixed(1) + '" y1="' + padT + '" x2="' + xPos(t).toFixed(1) + '" y2="' + (H - padB) + '" />'
+          + '<text class="axis-text" x="' + xPos(t).toFixed(1) + '" y="' + (H - padB + 16) + '" text-anchor="middle">$' + (t < 1 ? t.toFixed(t === 0.05 ? 2 : t === 0.25 ? 2 : 1) : t) + '</text>'),
+      ].join('');
+
+      const polyPts = frontier.map((m) => xPos(m.blendedPer1M).toFixed(1) + ',' + yPos(m[activeMetric]).toFixed(1)).join(' ');
+
+      // Spread frontier label candidates across the curve and resolve 2D box collisions
+      let labelCandidates = frontier;
+      if (frontier.length > 7) {
+        labelCandidates = [];
+        const idxs = [0, 1, 2, 3, 4, 5, 6].map((i) => Math.round((i * (frontier.length - 1)) / 6));
+        const used = new Set();
+        for (const idx of idxs) {
+          if (!used.has(idx)) {
+            used.add(idx);
+            labelCandidates.push(frontier[idx]);
+          }
+        }
+      }
+      // Always prioritize showing the highest-scoring frontier model last/first
+      labelCandidates = [...labelCandidates].reverse();
+
+      const placedBoxes = filtered.map((m) => ({
+        x1: xPos(m.blendedPer1M) - 6,
+        y1: yPos(m[activeMetric]) - 6,
+        x2: xPos(m.blendedPer1M) + 6,
+        y2: yPos(m[activeMetric]) + 6,
+      }));
+      const overlaps = (b1, b2) => !(b1.x2 < b2.x1 || b1.x1 > b2.x2 || b1.y2 < b2.y1 || b1.y1 > b2.y2);
+
+      const labelParts = [];
+      for (const m of labelCandidates) {
+        const cx = xPos(m.blendedPer1M);
+        const cy = yPos(m[activeMetric]);
+        const shortLbl = m.shortName.length > 17 ? m.shortName.slice(0, 16) + '…' : m.shortName;
+        const estW = Math.round(shortLbl.length * 6.3 + 6);
+        const estH = 14;
+        const offsets = [
+          { dx: 10, dy: -8, anchor: 'start' },
+          { dx: -10, dy: -8, anchor: 'end' },
+          { dx: 10, dy: 14, anchor: 'start' },
+          { dx: -10, dy: 14, anchor: 'end' },
+          { dx: 10, dy: -22, anchor: 'start' },
+          { dx: -10, dy: -22, anchor: 'end' },
+          { dx: 10, dy: 28, anchor: 'start' },
+          { dx: -10, dy: 28, anchor: 'end' },
+        ];
+        for (const off of offsets) {
+          const lx = cx + off.dx;
+          const ly = cy + off.dy;
+          const x1 = off.anchor === 'start' ? lx : lx - estW;
+          const x2 = x1 + estW;
+          const y1 = ly - estH + 3;
+          const y2 = ly + 3;
+          if (x1 < padL + 2 || x2 > W - padR - 2 || y1 < padT + 2 || y2 > H - padB - 2) continue;
+          const box = { x1: x1 - 3, y1: y1 - 2, x2: x2 + 3, y2: y2 + 2 };
+          if (placedBoxes.some((pb) => overlaps(box, pb))) continue;
+          placedBoxes.push(box);
+          const dist = Math.hypot(off.dx, off.dy);
+          if (dist > 18) {
+            const tx = off.anchor === 'start' ? x1 - 2 : x2 + 2;
+            labelParts.push('<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y2="' + (ly - 3).toFixed(1) + '" stroke="var(--border-strong)" stroke-width="0.9" />');
+          }
+          labelParts.push('<text class="dot-label" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + off.anchor + '">' + esc(shortLbl) + '</text>');
+          break;
+        }
+      }
+      const labelSvg = labelParts.join('');
+
+      const nodesSvg = filtered.map((m) => {
+        const cx = xPos(m.blendedPer1M).toFixed(1);
+        const cy = yPos(m[activeMetric]).toFixed(1);
+        const isF = frontierSet.has(m.slug);
+        const cls = 'pareto-node' + (isF ? ' is-frontier' : '') + (m.isOpenWeight ? ' is-open' : '') + (m.slug === activeSlug ? ' is-active' : '');
+        const r = isF ? 6 : 4.5;
+        return '<g class="' + cls + '" tabindex="0" role="button" data-pareto-slug="' + esc(m.slug) + '" aria-label="' + esc(m.shortName + ', ' + metricLabel[activeMetric] + ' ' + m[activeMetric] + ', $' + m.blendedPer1M + ' per 1M tokens') + '">'
+          + '<circle class="pareto-dot" cx="' + cx + '" cy="' + cy + '" r="' + r + '" />'
+          + '</g>';
+      }).join('');
+
+      paretoWrap.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">'
+        + gridSvg
+        + '<text class="axis-title" x="' + (padL + plotW / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Blended price per 1M tokens (log scale, cheaper is left)</text>'
+        + '<text class="axis-title" x="14" y="' + (padT + plotH / 2) + '" text-anchor="middle" transform="rotate(-90 14 ' + (padT + plotH / 2) + ')">' + esc(metricLabel[activeMetric]) + '</text>'
+        + (frontier.length > 1 ? '<polyline class="frontier-line" points="' + polyPts + '" />' : '')
+        + nodesSvg
+        + labelSvg
+        + '</svg>';
+
+      const defaultPick = frontier[frontier.length - 1] || filtered[0];
+      const keep = filtered.find((m) => m.slug === activeSlug);
+      showNodeReadout(keep || defaultPick);
+    };
+
+    const bySlug = new Map(allPareto.map((m) => [m.slug, m]));
+    paretoWrap.addEventListener('mouseover', (e) => {
+      const node = e.target.closest('[data-pareto-slug]');
+      if (!node) return;
+      showNodeReadout(bySlug.get(node.dataset.paretoSlug));
+    });
+    paretoWrap.addEventListener('click', (e) => {
+      const node = e.target.closest('[data-pareto-slug]');
+      if (!node) return;
+      showNodeReadout(bySlug.get(node.dataset.paretoSlug));
+    });
+    paretoWrap.addEventListener('focusin', (e) => {
+      const node = e.target.closest('[data-pareto-slug]');
+      if (!node) return;
+      showNodeReadout(bySlug.get(node.dataset.paretoSlug));
+    });
+    if (paretoReadout) {
+      paretoReadout.addEventListener('click', (e) => {
+        const pin = e.target.closest('[data-pin-compare]');
+        if (!pin || !compareTrayApi) return;
+        compareTrayApi.toggle(pin.dataset.pinCompare, true);
+      });
+    }
+
+    metricBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeMetric = btn.dataset.paretoMetric || 'intel';
+        metricBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        renderPareto();
+      });
+    });
+    scopeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeScope = btn.dataset.paretoScope || 'all';
+        scopeBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        renderPareto();
+      });
+    });
+
+    renderPareto();
+  }
+
+  // 3) HOMEPAGE LEADERBOARD FILTER / SEARCH / SORT + COMPARE BASKET
   const lbTable = document.getElementById('leaderboard-table');
   if (lbTable) {
     const tbody = lbTable.querySelector('tbody');
     const allRows = Array.from(tbody.querySelectorAll('tr'));
     const searchInput = document.getElementById('lb-search');
+    const providerSel = document.getElementById('lb-provider');
+    const capSel = document.getElementById('lb-cap');
     const tabBtns = Array.from(document.querySelectorAll('[data-lb-filter]'));
-    const headers = Array.from(lbTable.querySelectorAll('th.sortable'));
+    const sortBtns = Array.from(lbTable.querySelectorAll('.th-sort-btn'));
     const countEl = document.getElementById('lb-count');
+    const statusEl = document.getElementById('lb-sort-status');
+    const tray = document.getElementById('compare-tray');
+    const trayChips = document.getElementById('compare-tray-chips');
+    const trayClear = document.getElementById('tray-clear-btn');
+    const trayMd = document.getElementById('tray-md-btn');
+    const trayLink = document.getElementById('tray-compare-link');
 
+    const rowBySlug = new Map(allRows.map((tr) => [tr.dataset.slug, tr]));
+    let selectedSlugs = [];
     let activeFilter = 'all';
     let sortKey = 'intel';
     let sortDir = -1;
 
-    const applyLeaderboard = () => {
+    const renderTray = () => {
+      if (!tray || !trayChips) return;
+      allRows.forEach((tr) => {
+        const cb = tr.querySelector('[data-cmp-check]');
+        if (cb) cb.checked = selectedSlugs.includes(tr.dataset.slug);
+      });
+      if (selectedSlugs.length === 0) {
+        tray.hidden = true;
+        return;
+      }
+      tray.hidden = false;
+      trayChips.innerHTML = selectedSlugs.map((slug) => {
+        const tr = rowBySlug.get(slug);
+        const name = tr ? tr.dataset.name : slug;
+        return '<span class="tray-chip">' + esc(name)
+          + '<button type="button" data-tray-remove="' + esc(slug) + '" aria-label="Remove ' + esc(name) + '">×</button></span>';
+      }).join('');
+      if (trayLink) {
+        trayLink.href = u('/compare/?models=' + encodeURIComponent(selectedSlugs.join(',')));
+        trayLink.textContent = selectedSlugs.length >= 2 ? 'Compare (' + selectedSlugs.length + ')' : 'Select 1 more';
+      }
+    };
+
+    compareTrayApi = {
+      toggle(slug, forceAdd = false) {
+        if (!rowBySlug.has(slug)) return;
+        const idx = selectedSlugs.indexOf(slug);
+        if (idx !== -1) {
+          if (forceAdd) {
+            showToast('Already pinned in compare basket');
+            return;
+          }
+          selectedSlugs.splice(idx, 1);
+        } else {
+          if (selectedSlugs.length >= 3) {
+            showToast('Compare up to 3 models at a time');
+            renderTray();
+            return;
+          }
+          selectedSlugs.push(slug);
+        }
+        renderTray();
+      },
+    };
+
+    tbody.addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-cmp-check]');
+      if (!cb) return;
+      const slug = cb.dataset.cmpCheck;
+      if (cb.checked) {
+        if (selectedSlugs.length >= 3 && !selectedSlugs.includes(slug)) {
+          cb.checked = false;
+          showToast('Compare up to 3 models at a time');
+          return;
+        }
+        if (!selectedSlugs.includes(slug)) selectedSlugs.push(slug);
+      } else {
+        selectedSlugs = selectedSlugs.filter((s) => s !== slug);
+      }
+      renderTray();
+    });
+
+    if (tray) {
+      tray.addEventListener('click', (e) => {
+        const rem = e.target.closest('[data-tray-remove]');
+        if (!rem) return;
+        selectedSlugs = selectedSlugs.filter((s) => s !== rem.dataset.trayRemove);
+        renderTray();
+      });
+    }
+    if (trayClear) {
+      trayClear.addEventListener('click', () => {
+        selectedSlugs = [];
+        renderTray();
+      });
+    }
+    if (trayMd) {
+      trayMd.addEventListener('click', () => {
+        const lines = [
+          '| Model | Provider | Input / 1M | Output / 1M | Blended / 1M | Context | Coding | Intelligence |',
+          '| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |',
+          ...selectedSlugs.map((slug) => {
+            const tr = rowBySlug.get(slug);
+            if (!tr) return '';
+            const d = tr.dataset;
+            return '| ' + d.name + ' | ' + d.provider + ' | $' + d.input + ' | $' + d.output + ' | $' + d.blended + ' | ' + fmtCtx(d.ctx) + ' | ' + (d.coding || '—') + ' | ' + (d.intel || '—') + ' |';
+          }).filter(Boolean),
+        ];
+        copyText(lines.join('\\n'), 'Comparison table copied as Markdown');
+      });
+    }
+
+    const applyLeaderboard = (announce = false) => {
       const q = (searchInput?.value || '').trim().toLowerCase();
+      const prov = providerSel ? providerSel.value : 'all';
+      const cap = capSel ? capSel.value : 'all';
+
       const matched = allRows.filter((tr) => {
-        if (q && !tr.dataset.search.includes(q)) return false;
-        if (activeFilter === 'open') return tr.dataset.open === '1';
-        if (activeFilter === 'vision') return tr.dataset.vision === '1';
-        if (activeFilter === 'ctx1m') return Number(tr.dataset.ctx) >= 1000000;
-        if (activeFilter === 'value') return Number(tr.dataset.value) > 0;
-        if (activeFilter === 'bench') return Number(tr.dataset.intel) > 0;
+        const d = tr.dataset;
+        if (q && !d.search.includes(q)) return false;
+        if (prov !== 'all' && d.provider !== prov) return false;
+        if (cap === 'tools' && d.tools !== '1') return false;
+        if (cap === 'json' && d.json !== '1') return false;
+        if (cap === 'cache' && d.hasCache !== '1') return false;
+        if (activeFilter === 'open') return d.open === '1';
+        if (activeFilter === 'vision') return d.vision === '1';
+        if (activeFilter === 'reasoning') return d.reasoning === '1';
+        if (activeFilter === 'batch') return d.batch === '1';
+        if (activeFilter === 'coding') return d.coding !== '';
+        if (activeFilter === 'ctx1m') return Number(d.ctx) >= 1000000;
+        if (activeFilter === 'under1') return Number(d.blended) <= 1.0;
+        if (activeFilter === 'value') return d.value !== '';
         return true;
       });
 
+      // Missing/empty values always sink to the bottom regardless of sort direction
       matched.sort((a, b) => {
-        const av = Number(a.dataset[sortKey] || (sortDir === 1 ? 1e12 : -1));
-        const bv = Number(b.dataset[sortKey] || (sortDir === 1 ? 1e12 : -1));
-        if (sortKey === 'intel' || sortKey === 'value' || sortKey === 'ctx') {
-          const an = Number(a.dataset[sortKey] || -1);
-          const bn = Number(b.dataset[sortKey] || -1);
-          return (an - bn) * sortDir;
-        }
-        return (av - bv) * sortDir;
+        const aRaw = a.dataset[sortKey];
+        const bRaw = b.dataset[sortKey];
+        const aMiss = aRaw === undefined || aRaw === '';
+        const bMiss = bRaw === undefined || bRaw === '';
+        if (aMiss && bMiss) return 0;
+        if (aMiss) return 1;
+        if (bMiss) return -1;
+        return (Number(aRaw) - Number(bRaw)) * sortDir;
       });
 
-      allRows.forEach((tr) => { tr.style.display = 'none'; });
-      matched.forEach((tr) => {
-        tr.style.display = '';
-        tbody.appendChild(tr);
+      allRows.forEach((tr) => { tr.hidden = true; });
+      matched.forEach((tr) => { tr.hidden = false; });
+      reorderRows(tbody, matched);
+
+      sortBtns.forEach((btn) => {
+        const th = btn.closest('th');
+        if (!th) return;
+        if (btn.dataset.sort === sortKey) {
+          th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
+        } else {
+          th.removeAttribute('aria-sort');
+        }
       });
-      headers.forEach((th) => {
-        if (th.dataset.sort === sortKey) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
-        else th.setAttribute('aria-sort', 'none');
-      });
+
       if (countEl) countEl.textContent = 'Showing ' + matched.length + ' of ' + allRows.length + ' models';
+      if (announce && statusEl) {
+        const activeBtn = sortBtns.find((b) => b.dataset.sort === sortKey);
+        const colName = activeBtn ? activeBtn.textContent.trim() : sortKey;
+        statusEl.textContent = 'Sorted by ' + colName + ', ' + (sortDir === 1 ? 'ascending' : 'descending') + ', ' + matched.length + ' models';
+      }
     };
 
     tabBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         tabBtns.forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         activeFilter = btn.dataset.lbFilter;
         if (activeFilter === 'value') { sortKey = 'value'; sortDir = -1; }
-        else if (activeFilter === 'bench') { sortKey = 'intel'; sortDir = -1; }
-        applyLeaderboard();
+        else if (activeFilter === 'coding') { sortKey = 'coding'; sortDir = -1; }
+        applyLeaderboard(true);
       });
     });
 
-    headers.forEach((th) => {
-      th.addEventListener('click', () => {
-        const key = th.dataset.sort;
+    sortBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.sort;
         if (sortKey === key) sortDir *= -1;
         else {
           sortKey = key;
-          sortDir = (key === 'input' || key === 'output' || key === 'blended') ? 1 : -1;
+          sortDir = (key === 'input' || key === 'output' || key === 'blended' || key === 'cache') ? 1 : -1;
         }
-        applyLeaderboard();
+        applyLeaderboard(true);
       });
     });
 
-    if (searchInput) searchInput.addEventListener('input', applyLeaderboard);
+    if (searchInput) searchInput.addEventListener('input', () => applyLeaderboard(false));
+    if (providerSel) providerSel.addEventListener('change', () => applyLeaderboard(false));
+    if (capSel) capSel.addEventListener('change', () => applyLeaderboard(false));
+
+    // "/" shortcut focuses search box cleanly
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (searchInput) {
+        e.preventDefault();
+        searchInput.focus();
+      }
+    });
   }
 
-  // 3) MODEL DETAIL TCO CALCULATOR
+  // 4) MODEL DETAIL TCO CALCULATOR
   const modelCalc = document.getElementById('model-tco-calc');
   if (modelCalc && PAGE_DATA.model) {
     const m = PAGE_DATA.model;
     const alts = PAGE_DATA.alts || [];
     const rpd = document.getElementById('mc-rpd');
+    const turns = document.getElementById('mc-turns');
     const inT = document.getElementById('mc-in');
     const outT = document.getElementById('mc-out');
     const cache = document.getElementById('mc-cache');
     const batch = document.getElementById('mc-batch');
+    const shareBtn = document.getElementById('mc-share-btn');
+    const mdBtn = document.getElementById('mc-md-btn');
     const resMonth = document.getElementById('mc-monthly');
     const resYear = document.getElementById('mc-annual');
     const resPerReq = document.getElementById('mc-per-req');
@@ -299,20 +896,36 @@ export const CLIENT_JS = `(() => {
     const breakEvenEl = document.getElementById('mc-breakeven');
     const gpuMonthly = Number(modelCalc.dataset.gpuMonthly || 0);
     const gpuName = modelCalc.dataset.gpuName || '';
+    let lastItems = [];
+
+    const p = new URLSearchParams(window.location.search);
+    const pRpd = readIntParam(p, 'rpd', 100, 200000);
+    const pTurns = readIntParam(p, 'turns', 1, 20);
+    const pIn = readIntParam(p, 'in', 100, 32000);
+    const pOut = readIntParam(p, 'out', 50, 8000);
+    const pCache = readIntParam(p, 'cache', 0, 95);
+    if (pRpd !== null) rpd.value = String(pRpd);
+    if (pTurns !== null && turns) turns.value = String(pTurns);
+    if (pIn !== null) inT.value = String(pIn);
+    if (pOut !== null) outT.value = String(pOut);
+    if (pCache !== null) cache.value = String(pCache);
+    if (p.get('batch') === '1' && batch) batch.checked = true;
 
     const updateModelCalc = () => {
       const reqDay = Number(rpd.value);
+      const numTurns = Number(turns ? turns.value : 1);
       const inTok = Number(inT.value);
       const outTok = Number(outT.value);
       const cachePct = Number(cache.value);
       const isBatch = Boolean(batch && batch.checked);
 
       document.getElementById('mc-rpd-val').textContent = fmtNum(reqDay) + '/day';
+      if (turns) document.getElementById('mc-turns-val').textContent = numTurns + (numTurns === 1 ? ' turn' : ' turns');
       document.getElementById('mc-in-val').textContent = fmtNum(inTok) + ' tok';
       document.getElementById('mc-out-val').textContent = fmtNum(outTok) + ' tok';
       document.getElementById('mc-cache-val').textContent = cachePct + '%';
 
-      const monthly = calcMonthlyCost(m, reqDay, inTok, outTok, cachePct, isBatch);
+      const monthly = calcWorkloadMonthly(m, reqDay, numTurns, inTok, outTok, cachePct, isBatch);
       resMonth.textContent = fmtUsd(monthly);
       resYear.textContent = fmtUsd(monthly * 12);
       resPerReq.textContent = '$' + (monthly / (reqDay * 30)).toFixed(5);
@@ -322,15 +935,16 @@ export const CLIENT_JS = `(() => {
           breakEvenEl.innerHTML = '<strong class="text-signal">Self-hosting saves ' + fmtUsd(monthly - gpuMonthly) + '/mo</strong> on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo 24/7).';
         } else {
           const mult = monthly > 0 ? (gpuMonthly / monthly) : 0;
-          breakEvenEl.innerHTML = 'API is cheaper right now. Self-hosting on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo) breaks even at <strong>' + fmtNum(Math.ceil(reqDay * mult)) + ' req/day</strong>.';
+          breakEvenEl.innerHTML = 'API is cheaper right now. Self-hosting on ' + esc(gpuName) + ' (' + fmtUsd(gpuMonthly) + '/mo) breaks even at <strong>' + fmtNum(Math.ceil(reqDay * mult)) + ' tasks/day</strong>.';
         }
       }
 
       if (altBars) {
         const items = [m, ...alts].map((item) => ({
           ...item,
-          cost: calcMonthlyCost(item, reqDay, inTok, outTok, cachePct, isBatch),
+          cost: calcWorkloadMonthly(item, reqDay, numTurns, inTok, outTok, cachePct, isBatch),
         })).sort((a, b) => a.cost - b.cost);
+        lastItems = items;
         const maxC = Math.max(...items.map((x) => x.cost), 0.01);
         altBars.innerHTML = items.map((x, idx) => {
           const pct = Math.max(4, Math.round((x.cost / maxC) * 100));
@@ -345,11 +959,36 @@ export const CLIENT_JS = `(() => {
       }
     };
 
-    [rpd, inT, outT, cache, batch].forEach((el) => el && el.addEventListener('input', updateModelCalc));
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => {
+        const url = writeParams({
+          rpd: rpd.value,
+          turns: turns ? turns.value : 1,
+          in: inT.value,
+          out: outT.value,
+          cache: cache.value,
+          batch: batch && batch.checked ? '1' : '',
+        });
+        copyText(url, 'Share link copied');
+      });
+    }
+    if (mdBtn) {
+      mdBtn.addEventListener('click', () => {
+        const lines = [
+          '### ' + m.shortName + ' Cost Projection',
+          '| Model | Monthly Bill | Annual Run-Rate |',
+          '| :--- | ---: | ---: |',
+          ...lastItems.map((x) => '| ' + x.shortName + ' | ' + fmtUsd(x.cost) + ' | ' + fmtUsd(x.cost * 12) + ' |'),
+        ];
+        copyText(lines.join('\\n'), 'Markdown table copied');
+      });
+    }
+
+    [rpd, turns, inT, outT, cache, batch].forEach((el) => el && el.addEventListener('input', updateModelCalc));
     updateModelCalc();
   }
 
-  // 4) COMPARE HEAD-TO-HEAD CALCULATOR
+  // 5) COMPARE HEAD-TO-HEAD CALCULATOR
   const cmpCalc = document.getElementById('compare-calc');
   if (cmpCalc && PAGE_DATA.pair) {
     const { a, b } = PAGE_DATA.pair;
@@ -357,6 +996,19 @@ export const CLIENT_JS = `(() => {
     const inT = document.getElementById('cc-in');
     const outT = document.getElementById('cc-out');
     const cache = document.getElementById('cc-cache');
+    const shareBtn = document.getElementById('cc-share-btn');
+    const mdBtn = document.getElementById('cc-md-btn');
+    let lastDelta = { costA: 0, costB: 0 };
+
+    const p = new URLSearchParams(window.location.search);
+    const pRpd = readIntParam(p, 'rpd', 100, 200000);
+    const pIn = readIntParam(p, 'in', 100, 32000);
+    const pOut = readIntParam(p, 'out', 50, 8000);
+    const pCache = readIntParam(p, 'cache', 0, 90);
+    if (pRpd !== null) rpd.value = String(pRpd);
+    if (pIn !== null) inT.value = String(pIn);
+    if (pOut !== null) outT.value = String(pOut);
+    if (pCache !== null) cache.value = String(pCache);
 
     const updateCmp = () => {
       const reqDay = Number(rpd.value);
@@ -371,6 +1023,7 @@ export const CLIENT_JS = `(() => {
 
       const costA = calcMonthlyCost(a, reqDay, inTok, outTok, cachePct, false);
       const costB = calcMonthlyCost(b, reqDay, inTok, outTok, cachePct, false);
+      lastDelta = { costA, costB, reqDay, inTok, outTok, cachePct };
       const diff = Math.abs(costA - costB);
       const hi = Math.max(costA, costB, 0.0001);
       const pct = Math.round((diff / hi) * 100);
@@ -384,54 +1037,280 @@ export const CLIENT_JS = `(() => {
       document.getElementById('cc-bar-b').style.width = Math.max(4, Math.round((costB / hi) * 100)) + '%';
     };
 
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => {
+        copyText(writeParams({ rpd: rpd.value, in: inT.value, out: outT.value, cache: cache.value }), 'Share link copied');
+      });
+    }
+    if (mdBtn) {
+      mdBtn.addEventListener('click', () => {
+        const lines = [
+          '### ' + a.shortName + ' vs ' + b.shortName,
+          '| Metric | ' + a.shortName + ' | ' + b.shortName + ' |',
+          '| :--- | ---: | ---: |',
+          '| Input / 1M | $' + a.inputPer1M + ' | $' + b.inputPer1M + ' |',
+          '| Output / 1M | $' + a.outputPer1M + ' | $' + b.outputPer1M + ' |',
+          '| Monthly Est. (' + fmtNum(lastDelta.reqDay) + '/day) | ' + fmtUsd(lastDelta.costA) + ' | ' + fmtUsd(lastDelta.costB) + ' |',
+        ];
+        copyText(lines.join('\\n'), 'Markdown table copied');
+      });
+    }
+
     [rpd, inT, outT, cache].forEach((el) => el && el.addEventListener('input', updateCmp));
     updateCmp();
   }
 
-  // 5) COMPARE HUB ANY-2-MODEL PICKER
+  // 6) COMPARE HUB 2- OR 3-MODEL PICKER
   const customCmp = document.getElementById('custom-compare-hub');
   if (customCmp && Array.isArray(PAGE_DATA.allModels)) {
     const models = PAGE_DATA.allModels;
     const selA = document.getElementById('pick-a');
     const selB = document.getElementById('pick-b');
+    const selC = document.getElementById('pick-c');
+    const rpd = document.getElementById('ch-rpd');
+    const turns = document.getElementById('ch-turns');
+    const inT = document.getElementById('ch-in');
+    const outT = document.getElementById('ch-out');
+    const cache = document.getElementById('ch-cache');
+    const batch = document.getElementById('ch-batch');
+    const shareBtn = document.getElementById('ch-share-btn');
+    const mdBtn = document.getElementById('ch-md-btn');
     const out = document.getElementById('pick-output');
 
     const params = new URLSearchParams(window.location.search);
-    if (params.get('a') && models.some((m) => m.slug === params.get('a'))) selA.value = params.get('a');
-    if (params.get('b') && models.some((m) => m.slug === params.get('b'))) selB.value = params.get('b');
+    const listParam = params.get('models');
+    if (listParam) {
+      const slugs = listParam.split(',').map((s) => s.trim()).filter((s) => models.some((m) => m.slug === s));
+      if (slugs[0]) selA.value = slugs[0];
+      if (slugs[1]) selB.value = slugs[1];
+      if (slugs[2] && selC) selC.value = slugs[2];
+    } else {
+      if (params.get('a') && models.some((m) => m.slug === params.get('a'))) selA.value = params.get('a');
+      if (params.get('b') && models.some((m) => m.slug === params.get('b'))) selB.value = params.get('b');
+      if (params.get('c') && selC && models.some((m) => m.slug === params.get('c'))) selC.value = params.get('c');
+    }
+
+    let lastMd = '';
+
+    const capStr = (m) => [
+      m.hasTools ? 'Tools' : null,
+      m.hasStructuredOutputs ? 'JSON' : null,
+      m.hasReasoning ? 'Reasoning' : null,
+      m.hasVision ? 'Vision' : null,
+    ].filter(Boolean).join(' · ') || 'Text';
 
     const renderPick = () => {
-      const a = models.find((m) => m.slug === selA.value) || models[0];
-      const b = models.find((m) => m.slug === selB.value) || models[1];
-      const costA = calcMonthlyCost(a, 10000, 1500, 500, 30, false);
-      const costB = calcMonthlyCost(b, 10000, 1500, 500, 30, false);
-      const diff = Math.abs(costA - costB);
-      const winner = costA <= costB ? a : b;
-      const pct = Math.max(costA, costB) > 0 ? Math.round((diff / Math.max(costA, costB)) * 100) : 0;
+      const picks = [
+        models.find((m) => m.slug === selA.value) || models[0],
+        models.find((m) => m.slug === selB.value) || models[1],
+      ];
+      if (selC && selC.value) {
+        const c = models.find((m) => m.slug === selC.value);
+        if (c) picks.push(c);
+      }
 
-      const url = new URL(window.location.href);
-      url.searchParams.set('a', a.slug);
-      url.searchParams.set('b', b.slug);
-      window.history.replaceState({}, '', url);
+      const reqDay = Number(rpd ? rpd.value : 10000);
+      const numTurns = Number(turns ? turns.value : 1);
+      const inTok = Number(inT ? inT.value : 1500);
+      const outTok = Number(outT ? outT.value : 500);
+      const cachePct = Number(cache ? cache.value : 30);
+      const useBatch = Boolean(batch && batch.checked);
+      const monthTasks = reqDay * 30;
 
-      out.innerHTML = '<div class="result-grid">'
-        + '<div class="result-box' + (costA <= costB ? ' highlight' : '') + '"><div class="result-k">' + esc(a.shortName) + '</div><div class="result-v">' + fmtUsd(costA) + '</div><div class="result-s">In $' + a.inputPer1M + ' / Out $' + a.outputPer1M + ' per 1M · ' + fmtCtx(a.contextLength) + ' ctx</div></div>'
-        + '<div class="result-box' + (costB < costA ? ' highlight' : '') + '"><div class="result-k">' + esc(b.shortName) + '</div><div class="result-v">' + fmtUsd(costB) + '</div><div class="result-s">In $' + b.inputPer1M + ' / Out $' + b.outputPer1M + ' per 1M · ' + fmtCtx(b.contextLength) + ' ctx</div></div>'
-        + '<div class="result-box"><div class="result-k">Monthly Difference (300K req)</div><div class="result-v">' + fmtUsd(diff) + '</div><div class="result-s">' + esc(winner.shortName) + ' saves ' + pct + '%/mo</div></div>'
-        + '</div>'
-        + '<div style="display:flex;gap:10px;flex-wrap:wrap;">'
-        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + safeSlug(a.slug) + '/') + '">Inspect ' + esc(a.shortName) + '</a>'
-        + '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + safeSlug(b.slug) + '/') + '">Inspect ' + esc(b.shortName) + '</a>'
+      if (rpd) document.getElementById('ch-rpd-val').textContent = fmtNum(reqDay) + '/day';
+      if (turns) document.getElementById('ch-turns-val').textContent = numTurns + (numTurns === 1 ? ' turn' : ' turns');
+      if (inT) document.getElementById('ch-in-val').textContent = fmtNum(inTok) + ' tok';
+      if (outT) document.getElementById('ch-out-val').textContent = fmtNum(outTok) + ' tok';
+      if (cache) document.getElementById('ch-cache-val').textContent = cachePct + '%';
+
+      const costs = picks.map((m) => calcWorkloadMonthly(m, reqDay, numTurns, inTok, outTok, cachePct, useBatch));
+      const minCost = Math.min(...costs);
+
+      writeParams({ models: picks.map((p) => p.slug).join(','), a: '', b: '', c: '' });
+
+      const cardsHtml = picks.map((m, i) => {
+        const isWin = costs[i] === minCost;
+        const per1k = monthTasks > 0 ? (costs[i] / monthTasks) * 1000 : 0;
+        const perDollar = costs[i] > 0 ? Math.round(monthTasks / costs[i]) : 0;
+        return '<div class="result-box' + (isWin ? ' highlight' : '') + '">'
+          + '<div class="result-k">' + esc(m.shortName) + (isWin ? ' · Lowest' : '') + '</div>'
+          + '<div class="result-v">' + fmtUsd(costs[i]) + '</div>'
+          + '<div class="result-s">' + fmtUsd(per1k) + '/1K tasks · ' + fmtNum(perDollar) + ' tasks/$1</div>'
+          + '</div>';
+      }).join('');
+
+      const rows = [
+        ['Provider', ...picks.map((m) => esc(m.provider))],
+        ['Input / 1M', ...picks.map((m) => '$' + m.inputPer1M)],
+        ['Output / 1M', ...picks.map((m) => '$' + m.outputPer1M)],
+        ['Blended / 1M', ...picks.map((m) => '$' + m.blendedPer1M)],
+        ['Cache read / 1M', ...picks.map((m) => m.cacheReadPer1M !== null ? '$' + m.cacheReadPer1M : '—')],
+        ['Context window', ...picks.map((m) => fmtCtx(m.contextLength))],
+        ['Intelligence Index', ...picks.map((m) => m.intelligenceIndex ?? '—')],
+        ['Coding Agent Index', ...picks.map((m) => m.codingIndex ?? '—')],
+        ['Design Arena Elo', ...picks.map((m) => m.topArenaElo ?? '—')],
+        ['Capabilities', ...picks.map((m) => esc(capStr(m)))],
+        ['Weights / VRAM (Q4)', ...picks.map((m) => m.isOpenWeight ? ('Open · ~' + (m.vramQ4GB || '?') + ' GB') : 'Proprietary API')],
+      ];
+
+      const mdLines = [
+        '### TokenMeter Model Comparison (' + fmtNum(reqDay) + ' tasks/day, ' + numTurns + ' turn(s))',
+        '| Metric | ' + picks.map((m) => m.shortName).join(' | ') + ' |',
+        '| :--- | ' + picks.map(() => '---:').join(' | ') + ' |',
+        '| Monthly Bill | ' + costs.map((c) => fmtUsd(c)).join(' | ') + ' |',
+        ...rows.map((r) => '| ' + r[0] + ' | ' + r.slice(1).map((c) => String(c).replace(/&middot;|·/g, '/')).join(' | ') + ' |'),
+      ];
+      lastMd = mdLines.join('\\n');
+
+      out.innerHTML = '<div class="result-grid" style="grid-template-columns:repeat(' + picks.length + ', minmax(0, 1fr));">' + cardsHtml + '</div>'
+        + '<div class="table-wrap" style="margin-bottom:14px;"><table>'
+        + '<thead><tr><th>Metric</th>' + picks.map((m) => '<th>' + esc(m.shortName) + '</th>').join('') + '</tr></thead>'
+        + '<tbody>' + rows.map((r) => '<tr><td>' + esc(r[0]) + '</td>' + r.slice(1).map((v) => '<td class="num">' + v + '</td>').join('') + '</tr>').join('') + '</tbody>'
+        + '</table></div>'
+        + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+        + picks.map((m) => '<a class="btn btn-secondary btn-sm" href="' + u('/models/' + safeSlug(m.slug) + '/') + '">Inspect ' + esc(m.shortName) + '</a>').join('')
         + '</div>';
     };
 
-    selA.addEventListener('change', renderPick);
-    selB.addEventListener('change', renderPick);
+    if (shareBtn) shareBtn.addEventListener('click', () => copyText(window.location.href, 'Comparison URL copied'));
+    if (mdBtn) mdBtn.addEventListener('click', () => copyText(lastMd, 'Markdown matrix copied'));
+
+    [selA, selB, selC, rpd, turns, inT, outT, cache, batch].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('input', renderPick);
+      el.addEventListener('change', renderPick);
+    });
     renderPick();
   }
 
-  // 6) DEDICATED WORKLOAD CALCULATORS
+  // 7) DEDICATED WORKLOAD CALCULATORS
   const calcType = document.body.dataset.calcType || '';
+
+  if (calcType === 'tokenizer' && Array.isArray(PAGE_DATA.calcModels)) {
+    const models = PAGE_DATA.calcModels;
+    const sel = document.getElementById('tk-model');
+    const sysEl = document.getElementById('tk-sys');
+    const userEl = document.getElementById('tk-user');
+    const stepsEl = document.getElementById('tk-steps');
+    const runsEl = document.getElementById('tk-runs');
+    const cacheEl = document.getElementById('tk-cache');
+    const outEl = document.getElementById('tk-out');
+    const mdBtn = document.getElementById('tk-md-btn');
+    const thresholdEl = document.getElementById('tk-threshold-banner');
+    const stepRowsEl = document.getElementById('tk-step-rows');
+    const barsEl = document.getElementById('tk-compare-bars');
+    let lastMd = '';
+
+    const run = () => {
+      const m = models.find((x) => x.slug === sel.value) || models[0];
+      const sysTok = estimateTokens(sysEl.value).tokens;
+      const userTok = estimateTokens(userEl.value).tokens;
+      const steps = Number(stepsEl.value);
+      const runsDay = Number(runsEl.value);
+      const hitPct = Number(cacheEl.value);
+      const outTok = Number(outEl.value);
+
+      document.getElementById('tk-sys-tok').textContent = fmtNum(sysTok) + ' tok';
+      document.getElementById('tk-user-tok').textContent = fmtNum(userTok) + ' tok';
+      document.getElementById('tk-steps-val').textContent = steps + (steps === 1 ? ' step' : ' steps');
+      document.getElementById('tk-runs-val').textContent = fmtNum(runsDay) + '/day';
+      document.getElementById('tk-cache-val').textContent = hitPct + '%';
+      document.getElementById('tk-out-val').textContent = fmtNum(outTok) + ' tok';
+
+      const cacheEligible = sysTok >= 1024;
+      if (thresholdEl) {
+        if (cacheEligible) {
+          thresholdEl.className = 'cache-badge-row is-ok';
+          thresholdEl.textContent = 'Prefix ' + fmtNum(sysTok) + ' tokens clears the 1,024-token prompt caching threshold. Static instructions & tool schemas stay cached across steps.';
+        } else {
+          thresholdEl.className = 'cache-badge-row is-warn';
+          thresholdEl.textContent = 'Prefix ' + fmtNum(sysTok) + ' tokens is below the 1,024-token auto-cache minimum used by major APIs. Short prefixes pay full input rates on every step unless consolidated.';
+        }
+      }
+
+      const effHit = cacheEligible ? hitPct / 100 : 0;
+      const inPrice = m.inputPer1M;
+      const outPrice = m.outputPer1M;
+      const cachePrice = m.cacheReadPer1M !== null && m.cacheReadPer1M !== undefined
+        ? Math.min(m.cacheReadPer1M, inPrice)
+        : inPrice * 0.5;
+
+      let totalUncachedRun = 0;
+      let totalCachedRun = 0;
+      const checkpoints = [];
+      for (let s = 1; s <= steps; s++) {
+        const dynamicHistory = (s - 1) * (userTok + outTok);
+        const turnIn = sysTok + userTok + dynamicHistory;
+        const stepUncached = (turnIn * inPrice + outTok * outPrice) / 1e6;
+        const cachedPrefixTokens = (s === 1 ? 0 : sysTok * effHit);
+        const uncachedTokens = Math.max(0, turnIn - cachedPrefixTokens);
+        const stepCached = (uncachedTokens * inPrice + cachedPrefixTokens * cachePrice + outTok * outPrice) / 1e6;
+        totalUncachedRun += stepUncached;
+        totalCachedRun += stepCached;
+        if (s === 1 || s === 3 || s === 5 || s === 10 || s === steps) {
+          checkpoints.push({ step: s, turnIn, stepUncached, stepCached });
+        }
+      }
+
+      const monthRuns = runsDay * 30;
+      const moUncached = totalUncachedRun * monthRuns;
+      const moCached = totalCachedRun * monthRuns;
+      const saved = Math.max(0, moUncached - moCached);
+      const pct = moUncached > 0 ? Math.round((saved / moUncached) * 100) : 0;
+
+      document.getElementById('tk-monthly-cached').textContent = fmtUsd(moCached);
+      document.getElementById('tk-per-run').textContent = fmtUsd(totalCachedRun) + ' per ' + steps + '-step run';
+      document.getElementById('tk-monthly-uncached').textContent = fmtUsd(moUncached);
+      document.getElementById('tk-monthly-saved').textContent = fmtUsd(saved);
+      document.getElementById('tk-saved-pct').textContent = pct + '% saved via prefix cache';
+
+      if (stepRowsEl) {
+        stepRowsEl.innerHTML = checkpoints.map((c) => '<tr>'
+          + '<td>Step ' + c.step + '</td>'
+          + '<td class="right num">' + fmtNum(c.turnIn) + ' tok</td>'
+          + '<td class="right num">' + fmtUsd(c.stepUncached) + '</td>'
+          + '<td class="right num text-signal">' + fmtUsd(c.stepCached) + '</td>'
+          + '</tr>').join('');
+      }
+
+      const modelCosts = models.slice(0, 8).map((cm) => {
+        const cIn = cm.inputPer1M;
+        const cOut = cm.outputPer1M;
+        const cCache = cm.cacheReadPer1M !== null && cm.cacheReadPer1M !== undefined ? Math.min(cm.cacheReadPer1M, cIn) : cIn * 0.5;
+        let runCost = 0;
+        for (let s = 1; s <= steps; s++) {
+          const turnIn = sysTok + userTok + (s - 1) * (userTok + outTok);
+          const cp = s === 1 ? 0 : sysTok * effHit;
+          runCost += ((turnIn - cp) * cIn + cp * cCache + outTok * cOut) / 1e6;
+        }
+        return { ...cm, monthly: runCost * monthRuns };
+      }).sort((a, b) => a.monthly - b.monthly);
+
+      const maxM = Math.max(...modelCosts.map((x) => x.monthly), 0.01);
+      if (barsEl) {
+        barsEl.innerHTML = modelCosts.map((x, idx) => {
+          const w = Math.max(4, Math.round((x.monthly / maxM) * 100));
+          return '<div class="bar-item' + (idx === 0 ? ' winner' : '') + '">'
+            + '<div class="bar-top"><span class="bar-name"><a href="' + u('/models/' + safeSlug(x.slug) + '/') + '">' + esc(x.shortName) + '</a></span>'
+            + '<span class="bar-cost">' + fmtUsd(x.monthly) + '/mo</span></div>'
+            + '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%"></div></div>'
+            + '</div>';
+        }).join('');
+      }
+
+      lastMd = [
+        '### Agent Loop Cost Estimate (' + m.shortName + ')',
+        '- Static prefix: ' + fmtNum(sysTok) + ' tok (' + (cacheEligible ? 'cache eligible' : 'below 1,024 cache min') + ')',
+        '- Turn delta: ' + fmtNum(userTok) + ' in / ' + fmtNum(outTok) + ' out · ' + steps + ' steps · ' + fmtNum(runsDay) + ' runs/day',
+        '- Uncached monthly: ' + fmtUsd(moUncached) + ' | Cached monthly: ' + fmtUsd(moCached) + ' (' + pct + '% saved)',
+      ].join('\\n');
+    };
+
+    if (mdBtn) mdBtn.addEventListener('click', () => copyText(lastMd, 'Agent loop summary copied'));
+    [sel, sysEl, userEl, stepsEl, runsEl, cacheEl, outEl].forEach((e) => e && e.addEventListener('input', run));
+    run();
+  }
+
   if (calcType === 'rag' && Array.isArray(PAGE_DATA.calcModels)) {
     const models = PAGE_DATA.calcModels;
     const sel = document.getElementById('rag-model');
@@ -497,21 +1376,39 @@ export const CLIENT_JS = `(() => {
 
   if (calcType === 'vram' && Array.isArray(PAGE_DATA.gpus)) {
     const gpus = PAGE_DATA.gpus;
+    const presetEl = document.getElementById('vr-preset');
     const paramsEl = document.getElementById('vr-params');
     const quantEl = document.getElementById('vr-quant');
+    const kvQuantEl = document.getElementById('vr-kv-quant');
     const ctxEl = document.getElementById('vr-ctx');
     const concEl = document.getElementById('vr-conc');
     const qBytes = { fp16: 2.0, bf16: 2.0, int8: 1.05, q6: 0.82, q5: 0.70, q4: 0.58, iq3: 0.44 };
+    const kvMult = { fp16: 1.0, fp8: 0.5, q4: 0.28 };
+    const PRESETS = {
+      'dense-8': { params: 8, active: 8, kvScale: 8 },
+      'dense-27': { params: 27, active: 27, kvScale: 27 },
+      'dense-32': { params: 32, active: 32, kvScale: 32 },
+      'dense-70': { params: 70, active: 70, kvScale: 70 },
+      'moe-109-17': { params: 109, active: 17, kvScale: 24 },
+      'moe-235-22': { params: 235, active: 22, kvScale: 32 },
+      'moe-671-37': { params: 671, active: 37, kvScale: 42 },
+    };
 
     const run = () => {
+      const presetKey = presetEl ? presetEl.value : 'custom';
+      const preset = PRESETS[presetKey] || null;
       const pB = Number(paramsEl.value);
+      const effectiveKvB = preset ? preset.kvScale : pB;
+      const effectiveActiveB = preset ? preset.active : pB;
       const q = quantEl.value;
+      const kvQ = kvQuantEl ? kvQuantEl.value : 'fp16';
       const ctxK = Number(ctxEl.value);
       const conc = Number(concEl.value);
       const bytes = qBytes[q] || 0.58;
+      const kvFactor = kvMult[kvQ] || 1.0;
 
       const weightsGB = pB * bytes * 1.06;
-      const kvGB = (pB / 70) * 0.32 * ctxK * conc;
+      const kvGB = (effectiveKvB / 70) * 0.32 * ctxK * conc * kvFactor;
       const overheadGB = Math.max(1.5, weightsGB * 0.08 + 1.0);
       const totalGB = weightsGB + kvGB + overheadGB;
 
@@ -519,16 +1416,62 @@ export const CLIENT_JS = `(() => {
       for (const g of gpus) {
         if (totalGB <= g.usableVramGB) { rec = g; break; }
       }
+      const exceedsMax = totalGB > rec.usableVramGB;
+      const capDenom = Math.max(rec.vramGB, totalGB);
+      const wPct = Math.max(2, (weightsGB / capDenom) * 100);
+      const kvPct = Math.max(1, (kvGB / capDenom) * 100);
+      const rtPct = Math.max(1, (overheadGB / capDenom) * 100);
+      const utilPct = Math.round((totalGB / rec.vramGB) * 100);
 
-      document.getElementById('vr-params-val').textContent = pB + 'B';
+      document.getElementById('vr-params-val').textContent = pB + 'B' + (preset && preset.active < pB ? ' (' + preset.active + 'B active)' : '');
       document.getElementById('vr-ctx-val').textContent = ctxK + 'K';
       document.getElementById('vr-conc-val').textContent = conc + ' users';
       document.getElementById('vr-total').textContent = totalGB.toFixed(1) + ' GB';
       document.getElementById('vr-breakdown').textContent = 'Weights ' + weightsGB.toFixed(1) + 'G · KV ' + kvGB.toFixed(1) + 'G · Runtime ' + overheadGB.toFixed(1) + 'G';
-      document.getElementById('vr-gpu').textContent = rec.name;
+      document.getElementById('vr-gpu').textContent = exceedsMax ? rec.name + '+' : rec.name;
       document.getElementById('vr-gpu-cost').textContent = '$' + rec.hourlyUsd.toFixed(2) + '/hr · ' + fmtUsd(rec.monthly24x7Usd) + '/mo (24/7)';
+
+      const totalBox = document.getElementById('vr-total-box');
+      if (totalBox) totalBox.className = 'result-box ' + (exceedsMax ? 'warn' : 'highlight');
+
+      const stackWrap = document.getElementById('vr-stack-wrap');
+      const segW = document.getElementById('vr-stack-weights');
+      const segK = document.getElementById('vr-stack-kv');
+      const segR = document.getElementById('vr-stack-runtime');
+      const headroom = document.getElementById('vr-headroom');
+      if (stackWrap) stackWrap.classList.toggle('is-warn', exceedsMax);
+      if (segW) segW.style.width = wPct.toFixed(1) + '%';
+      if (segK) segK.style.width = kvPct.toFixed(1) + '%';
+      if (segR) segR.style.width = rtPct.toFixed(1) + '%';
+      if (headroom) {
+        headroom.textContent = exceedsMax
+          ? 'Exceeds ' + rec.vramGB + ' GB — add replicas or lower quant'
+          : utilPct + '% of ' + rec.vramGB + ' GB (' + (rec.vramGB - totalGB).toFixed(1) + ' GB free)';
+      }
+
+      const speedEl = document.getElementById('vr-speed');
+      const speedSubEl = document.getElementById('vr-speed-sub');
+      if (speedEl && speedSubEl) {
+        const scale = Math.max(0.45, Math.min(2.6, Math.sqrt(70 / Math.max(7, effectiveActiveB)) * (q === 'fp16' || q === 'bf16' ? 0.65 : 1.0)));
+        const singleTps = Math.round((rec.singleStreamTokPerSec || 70) * scale);
+        const batchTps = Math.round((rec.batchedTokPerSec || 300) * scale * Math.min(1.3, 0.75 + conc * 0.03));
+        speedEl.textContent = '~' + singleTps + ' tok/s';
+        speedSubEl.textContent = 'Single stream · ~' + batchTps + ' tok/s batched';
+      }
     };
-    [paramsEl, quantEl, ctxEl, concEl].forEach((e) => e && e.addEventListener('input', run));
+
+    if (presetEl) {
+      presetEl.addEventListener('change', () => {
+        const p = PRESETS[presetEl.value];
+        if (p) paramsEl.value = String(p.params);
+        run();
+      });
+    }
+    paramsEl.addEventListener('input', () => {
+      if (presetEl) presetEl.value = 'custom';
+      run();
+    });
+    [quantEl, kvQuantEl, ctxEl, concEl].forEach((e) => e && e.addEventListener('input', run));
     run();
   }
 

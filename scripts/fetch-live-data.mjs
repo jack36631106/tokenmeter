@@ -227,6 +227,13 @@ async function main() {
     const rawCacheRead = parsePer1M(m?.pricing?.input_cache_read);
     const cacheReadPer1M = rawCacheRead !== null && rawCacheRead >= 0 ? rawCacheRead : null;
 
+    const rawCacheWrite = parsePer1M(m?.pricing?.input_cache_write);
+    const cacheWritePer1M = rawCacheWrite !== null && rawCacheWrite >= 0 ? rawCacheWrite : null;
+
+    const supportedParams = Array.isArray(m?.supported_parameters)
+      ? m.supported_parameters.map((p) => String(p).toLowerCase())
+      : [];
+
     const batchInfo = batchMap.get(id) || {};
     const batchInputPer1M = batchInfo.batchInputPer1M ?? null;
     const batchOutputPer1M = batchInfo.batchOutputPer1M ?? null;
@@ -243,11 +250,14 @@ async function main() {
     const aa = m?.benchmarks?.artificial_analysis || {};
     const toNum = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
     const intelligenceIndex = toNum(aa.intelligence_index);
-    const codingIndex = toNum(aa.coding_index);
+    const codingAgentIndex = toNum(aa.coding_agent_index);
+    const codingIndex = toNum(aa.coding_index) ?? codingAgentIndex;
     const agenticIndex = toNum(aa.agentic_index);
     const financeIndex = toNum(aa.finance_and_accounting_index);
     const legalIndex = toNum(aa.legal_index);
     const engineeringIndex = toNum(aa.engineering_index);
+    const cyberIndex = toNum(aa.cyber_index);
+    const multilingualIndex = toNum(aa.multilingual_index);
 
     let topArenaElo = null;
     if (Array.isArray(m?.benchmarks?.design_arena) && m.benchmarks.design_arena.length > 0) {
@@ -306,21 +316,30 @@ async function main() {
         hasVision: inputModalities.includes('image'),
         hasAudio: inputModalities.includes('audio'),
         hasVideo: inputModalities.includes('video'),
-        hasReasoning: Boolean(m?.reasoning),
+        hasReasoning:
+          Boolean(m?.reasoning) ||
+          supportedParams.includes('reasoning') ||
+          supportedParams.includes('include_reasoning'),
+        hasTools: supportedParams.includes('tools'),
+        hasStructuredOutputs: supportedParams.includes('structured_outputs'),
       },
       inputPer1M,
       outputPer1M,
       cacheReadPer1M,
+      cacheWritePer1M,
       batchInputPer1M,
       batchOutputPer1M,
       blendedPer1M,
       benchmarks: {
         intelligenceIndex,
         codingIndex,
+        codingAgentIndex,
         agenticIndex,
         financeIndex,
         legalIndex,
         engineeringIndex,
+        cyberIndex,
+        multilingualIndex,
         topArenaElo,
       },
       valueScore,
