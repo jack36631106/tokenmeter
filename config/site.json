@@ -1,6 +1,6 @@
 {
   "siteName": "TokenMeter",
-  "tagline": "Live LLM API Pricing, VRAM & Cloud GPU FinOps Calculators",
+  "tagline": "LLM API token rates, GPU memory sizing, and routing benchmarks",
   "siteOrigin": "https://jack36631106.github.io",
   "basePath": "/tokenmeter",
   "githubRepo": "jack36631106/tokenmeter",

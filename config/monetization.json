@@ -2,35 +2,35 @@
   "affiliates": {
     "runpod": {
       "name": "RunPod GPU Cloud",
-      "badge": "Best for vLLM & Ollama GPUs",
-      "cta": "Deploy on RunPod ($0.44/hr RTX 4090)",
+      "badge": "RTX 4090 from $0.44/hr · per-second container billing",
+      "cta": "Open RunPod",
       "url": "https://www.runpod.io/console/gpu-cloud",
       "isAffiliate": false
     },
     "vultr": {
       "name": "Vultr Cloud GPU",
-      "badge": "Enterprise NVIDIA A100/H100 & L40S",
-      "cta": "Launch Vultr GPU Instance",
+      "badge": "Cloud L40S, A100, and H100 instances",
+      "cta": "Open Vultr",
       "url": "https://www.vultr.com/products/cloud-gpu/",
       "isAffiliate": false
     },
     "digitalocean": {
       "name": "DigitalOcean GPU & VPS",
-      "badge": "Simple Production Droplets",
-      "cta": "Deploy on DigitalOcean",
+      "badge": "Managed H100 droplets and 4–32 GB Linux VMs",
+      "cta": "Open DigitalOcean",
       "url": "https://www.digitalocean.com/products/gpu-droplets",
       "isAffiliate": false
     },
     "hostinger": {
       "name": "Hostinger KVM VPS",
-      "badge": "1-Click Self-Hosted n8n & Ollama",
-      "cta": "Deploy Self-Hosted AI VPS",
+      "badge": "KVM Linux VPS from $6.99/mo · root Docker access",
+      "cta": "Open Hostinger",
       "url": "https://www.hostinger.com/vps-hosting",
       "isAffiliate": false
     }
   },
   "proKit": {
-    "title": "2027 LLM FinOps & Smart Cost-Router Pro Kit",
+    "title": "TokenMeter Local Router & Log Auditor",
     "priceDisplay": "$19",
     "checkoutUrl": "https://jackyverse662.gumroad.com/l/tokenmeter"
   },

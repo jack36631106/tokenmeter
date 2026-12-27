@@ -201,8 +201,14 @@ function renderHomepage(ctx, topPairs) {
 
   const bodyHtml = `<section class="hero">
     <div class="container">
-      <h1>Compare live LLM API costs before you ship.</h1>
-      <p class="hero-sub">Daily token rates, multi-turn agent loop modeling, prompt-cache discounts, and self-hosted GPU break-even numbers across ${escapeHtml(models.length)} models.</p>
+      <h1>LLM API pricing and real workload math.</h1>
+      <p class="hero-sub">Per-million list rates hide multi-turn context growth and cache misses. Model your actual monthly spend across ${escapeHtml(models.length)} OpenRouter endpoints synced daily at 02:15 UTC.</p>
+
+      <div class="workflow-stepper" aria-label="Recommended workflow">
+        <div class="workflow-step"><strong>1. Set baseline traffic</strong><span>Pick a preset or paste a real prompt to measure tokens.</span></div>
+        <div class="workflow-step"><strong>2. Test a 2-tier routing split</strong><span>Move routine classification or FAQ turns onto a sub-$0.30/1M model.</span></div>
+        <div class="workflow-step"><strong>3. Audit logs or export config</strong><span>Check a 20-row usage log sample or export your routing policy.</span></div>
+      </div>
 
       <div class="calc-shell" id="hero-calc">
         <div class="calc-controls">
@@ -218,6 +224,7 @@ function renderHomepage(ctx, topPairs) {
           <div class="control-group"><div class="control-label"><span>Base input tokens</span><span class="control-value" id="hc-in-val">1,500 tok</span></div><input id="hc-in" type="range" min="100" max="50000" step="100" value="1500" /></div>
           <div class="control-group"><div class="control-label"><span>Output tokens / turn</span><span class="control-value" id="hc-out-val">500 tok</span></div><input id="hc-out" type="range" min="50" max="10000" step="50" value="500" /></div>
           <div class="control-group"><div class="control-label"><span>Prompt cache hit rate</span><span class="control-value" id="hc-cache-val">30%</span></div><input id="hc-cache" type="range" min="0" max="95" step="5" value="30" /></div>
+          <div class="control-group"><div class="control-label"><span>Send routine turns to fast tier</span><span class="control-value" id="hc-split-val">60%</span></div><input id="hc-split" type="range" min="0" max="85" step="5" value="60" /></div>
           <label class="toggle-row" for="hc-batch"><span>Use Batch pricing when offered</span><input id="hc-batch" type="checkbox" /></label>
           <details class="prompt-drawer">
             <summary>Measure a prompt locally</summary>
@@ -237,29 +244,30 @@ function renderHomepage(ctx, topPairs) {
             </div>
             <div class="util-actions">
               <button class="btn btn-secondary btn-xs" type="button" id="hc-share-btn">Copy link</button>
-              <button class="btn btn-secondary btn-xs" type="button" id="hc-md-btn">Copy Markdown</button>
+              <button class="btn btn-primary btn-xs" type="button" id="hc-export-gate">Export config &amp; report</button>
             </div>
           </div>
           <p class="calc-summary" id="hc-summary">Calculating live model costs…</p>
           <div class="bar-list" id="hc-bars"></div>
+          <div class="guidance-callout" id="hc-guidance">Adjust the workload sliders to see whether staying on one API, adding 2-tier routing, or checking GPU break-even makes sense.</div>
         </div>
       </div>
 
       <div class="ledger-strip">
         <div class="ledger-metrics">
-          <span><strong>${escapeHtml(models.length)}</strong> paid models</span>
+          <span><strong>${escapeHtml(models.length)}</strong> paid endpoints</span>
           <span><strong>${benchmarkedCount}</strong> benchmarked</span>
           <span><strong>${openCount}</strong> open-weight</span>
-          <span>${bestValue ? `Value leader: <strong>${escapeHtml(shortModelName(bestValue.name))}</strong> (${formatPer1M(bestValue.blendedPer1M)}/1M)` : ''}</span>
+          <span>${bestValue ? `Lowest $/point: <strong>${escapeHtml(shortModelName(bestValue.name))}</strong> (${formatPer1M(bestValue.blendedPer1M)}/1M)` : ''}</span>
         </div>
         <span class="text-dim" style="font-size:0.875rem;">Updated ${escapeHtml(formatDateShort(updatedAt))} UTC · <a href="${escapeHtml(urlFor('/api/models.csv'))}">Download CSV</a></span>
       </div>
 
       <div class="inline-note">
-        <span>Need automatic routing in production? Point any OpenAI SDK at our local proxy for daily model updates.</span>
+        <span>Have an OpenRouter CSV or OpenAI/LiteLLM JSONL export? Inspect wasted frontier calls locally before changing code.</span>
         <span class="inline-note-actions">
-          <a href="${escapeHtml(urlFor('/pro-kit/'))}">View Pro Kit</a>
-          <a href="${escapeHtml(urlFor('/docs/'))}" class="text-muted">Setup docs</a>
+          <a href="${escapeHtml(urlFor('/pro-kit/#log-auditor'))}">Run 20-row log audit</a>
+          <a href="${escapeHtml(urlFor('/models/'))}" class="text-muted">Browse defaults</a>
         </span>
       </div>
     </div>
@@ -271,8 +279,8 @@ function renderHomepage(ctx, topPairs) {
     <section class="section" id="value-frontier">
       <div class="section-head">
         <div>
-          <h2>Quality versus price frontier</h2>
-          <p class="section-desc">Log-scale blended price per 1M tokens plotted against independent benchmarks. Highlighted nodes form the Pareto frontier.</p>
+          <h2>Benchmark score vs. token price</h2>
+          <p class="section-desc">Log-scale blended price (3:1 input to output) against published scores. The dashed line marks the cheapest model at each quality level.</p>
         </div>
       </div>
       <div class="pareto-card">
@@ -439,41 +447,170 @@ function renderHomepage(ctx, topPairs) {
 
 function renderModelsHub(ctx) {
   const { priorityModels, urlFor } = ctx;
-  const byProvider = new Map();
-  for (const m of priorityModels) {
-    if (!byProvider.has(m.provider)) byProvider.set(m.provider, []);
-    byProvider.get(m.provider).push(m);
-  }
-  const sections = [...byProvider.entries()]
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(
-      ([prov, list]) => `<section class="section">
-        <h2>${escapeHtml(prov)} <span style="color:var(--text-dim);font-size:0.9rem;font-weight:500;">(${list.length})</span></h2>
-        <div class="link-chip-grid">
-          ${list
-            .map(
-              (m) => `<a class="link-chip" href="${escapeHtml(urlFor(`/models/${m.slug}/`))}">
-              <span>${escapeHtml(shortModelName(m.name))}</span>
-              <span class="sub num">${escapeHtml(formatPer1M(m.blendedPer1M))}/1M</span>
-            </a>`
-            )
-            .join('\n')}
-        </div>
-      </section>`
-    )
+
+  // 4 opinionated, live-computed defaults for real production stacks
+  const pickJson = [...priorityModels]
+    .filter((m) => m.modalities?.hasTools && m.modalities?.hasStructuredOutputs && ((m.benchmarks?.intelligenceIndex ?? 0) >= 35 || (m.valueScore ?? 0) >= 40))
+    .sort((a, b) => a.blendedPer1M - b.blendedPer1M)[0] || priorityModels[0];
+
+  const pickRag = [...priorityModels]
+    .filter((m) => m.blendedPer1M <= 2.5 && m.cacheReadPer1M !== null)
+    .sort((a, b) => (b.benchmarks?.intelligenceIndex ?? 0) - (a.benchmarks?.intelligenceIndex ?? 0) || a.blendedPer1M - b.blendedPer1M)[0] || priorityModels[0];
+
+  const pickCode = [...priorityModels]
+    .filter((m) => m.benchmarks?.codingIndex !== null && m.cacheReadPer1M !== null)
+    .sort((a, b) => (b.benchmarks?.codingIndex ?? 0) - (a.benchmarks?.codingIndex ?? 0) || a.blendedPer1M - b.blendedPer1M)[0] || priorityModels[0];
+
+  const pickSelfHost = [...priorityModels]
+    .filter((m) => m.isOpenWeight && m.vramQ4GB !== null && m.vramQ4GB <= 76)
+    .sort((a, b) => (b.benchmarks?.intelligenceIndex ?? b.benchmarks?.codingIndex ?? 0) - (a.benchmarks?.intelligenceIndex ?? a.benchmarks?.codingIndex ?? 0))[0] || priorityModels.find((m) => m.isOpenWeight) || priorityModels[0];
+
+  const defaults = [
+    {
+      role: 'High-volume JSON & classification',
+      m: pickJson,
+      note: `Supports tool calls and strict JSON schemas at ${formatPer1M(pickJson.blendedPer1M)}/1M blended. Use for routing, extraction, and triage instead of a frontier model.`,
+      caveat: pickJson.cacheReadPer1M === null ? 'Caveat: no separate cache-read rate listed.' : `Cache reads drop input to ${formatPer1M(pickJson.cacheReadPer1M)}/1M.`,
+    },
+    {
+      role: 'General chat & RAG',
+      m: pickRag,
+      note: `Strongest published intelligence under $2.50/1M blended with cached reads at ${formatPer1M(pickRag.cacheReadPer1M)}/1M. Keep system docs at the top of the prompt.`,
+      caveat: `Output is ${(pickRag.outputPer1M / Math.max(pickRag.inputPer1M, 0.001)).toFixed(1)}× input price — cap max_tokens for support chats.`,
+    },
+    {
+      role: 'Repo-scale coding & agents',
+      m: pickCode,
+      note: `Top Coding Agent Index (${pickCode.benchmarks?.codingIndex ?? '—'}) with prompt caching. Best reserved for multi-file edits and hard debugging steps.`,
+      caveat: 'Avoid sending every tool retry or grep summary back to this tier without prefix caching.',
+    },
+    {
+      role: 'Single-node self-hosted (≤ 80 GB)',
+      m: pickSelfHost,
+      note: `Open-weight model estimated at ~${pickSelfHost.vramQ4GB || '?'} GB VRAM in Q4_K_M (${pickSelfHost.recommendedGpuName || 'single GPU'}).`,
+      caveat: 'Only beats API spend once traffic stays steady around the clock. Check GPU break-even first.',
+    },
+  ];
+
+  const providerOptions = [...new Set(priorityModels.map((m) => m.provider))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+    .join('\n');
+
+  const dirRows = priorityModels
+    .map((m) => {
+      const sName = shortModelName(m.name);
+      const hasCache = m.cacheReadPer1M !== null;
+      const hasBatch = m.batchInputPer1M !== null;
+      const hasTools = Boolean(m.modalities?.hasTools);
+      const hasJson = Boolean(m.modalities?.hasStructuredOutputs);
+      const hasVision = Boolean(m.modalities?.hasVision);
+      const caps = [
+        hasTools ? 'Tools' : null,
+        hasJson ? 'JSON' : null,
+        hasBatch ? 'Batch' : null,
+        hasVision ? 'Vision' : null,
+        m.isOpenWeight ? 'Open' : null,
+      ].filter(Boolean).join(' · ') || 'Text';
+      const searchStr = `${m.name} ${m.provider} ${m.id}`.toLowerCase();
+      return `<tr data-search="${escapeHtml(searchStr)}" data-provider="${escapeHtml(m.provider)}" data-open="${m.isOpenWeight ? '1' : '0'}" data-tools="${hasTools ? '1' : '0'}" data-json="${hasJson ? '1' : '0'}" data-cache="${hasCache ? '1' : '0'}" data-batch="${hasBatch ? '1' : '0'}" data-vision="${hasVision ? '1' : '0'}" data-blended="${m.blendedPer1M}">
+        <th scope="row" class="sticky-col">
+          <a class="model-cell-title" href="${escapeHtml(urlFor(`/models/${m.slug}/`))}">${escapeHtml(sName)}</a>
+          <span class="model-cell-sub mono" style="font-size:0.75rem;">${escapeHtml(m.id)}</span>
+        </th>
+        <td>${escapeHtml(m.provider)}</td>
+        <td class="right num">${escapeHtml(formatPer1M(m.inputPer1M))}</td>
+        <td class="right num">${escapeHtml(formatPer1M(m.outputPer1M))}</td>
+        <td class="right num">${escapeHtml(formatPer1M(m.cacheReadPer1M))}</td>
+        <td class="right num">${escapeHtml(formatContext(m.contextLength))}</td>
+        <td><span style="font-size:0.8125rem;color:var(--text-muted);">${escapeHtml(caps)}</span></td>
+        <td class="right"><a href="${escapeHtml(urlFor(`/compare/?models=${m.slug}`))}" style="font-size:0.8125rem;font-weight:600;">Compare</a></td>
+      </tr>`;
+    })
     .join('\n');
 
   const bodyHtml = `<div class="container">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Models' }], urlFor)}
-    <h1>All Tracked LLM Pricing &amp; VRAM Calculators</h1>
-    <p class="hero-sub">Browse dedicated FinOps cost calculators for ${priorityModels.length} leading proprietary and open-weight models, synced daily from live API pricing.</p>
-    ${sections}
+    <h1>Model directory and production defaults</h1>
+    <p class="hero-sub">${priorityModels.length} active endpoints with input, output, and cached-read rates. Start with the four workload picks below, or filter the full table by license, tool support, and price ceiling.</p>
+
+    <section class="section" style="margin-block-start:24px;">
+      <h2>Four defaults that cover most production stacks</h2>
+      <div class="shortlist-grid">
+        ${defaults.map((d) => `<article class="shortlist-card">
+          <span class="shortlist-role">${escapeHtml(d.role)}</span>
+          <a class="shortlist-title" href="${escapeHtml(urlFor(`/models/${d.m.slug}/`))}">${escapeHtml(shortModelName(d.m.name))}</a>
+          <span class="shortlist-id">${escapeHtml(d.m.id)}</span>
+          <span class="shortlist-rate">In ${escapeHtml(formatPer1M(d.m.inputPer1M))} · Out ${escapeHtml(formatPer1M(d.m.outputPer1M))} · Cache ${escapeHtml(formatPer1M(d.m.cacheReadPer1M))} / 1M</span>
+          <p class="shortlist-note">${escapeHtml(d.note)}</p>
+          <p class="shortlist-note" style="color:var(--text-dim);font-size:0.8125rem;">${escapeHtml(d.caveat)}</p>
+        </article>`).join('\n')}
+      </div>
+    </section>
+
+    <section class="section" id="directory">
+      <div class="section-head">
+        <div>
+          <h2 id="md-heading">Filter all ${priorityModels.length} tracked endpoints</h2>
+          <p class="section-desc">Rates are USD per 1M tokens from public OpenRouter endpoints. Press Ctrl+K from any page to jump straight to a model.</p>
+        </div>
+        <span id="md-count" class="text-dim" style="font-size:0.875rem;">Showing ${priorityModels.length} of ${priorityModels.length}</span>
+      </div>
+      <div class="toolbar-controls" style="margin-block-end:14px;">
+        <div class="toolbar-selects">
+          <select class="toolbar-select" id="md-provider" aria-label="Filter by provider">
+            <option value="all">All providers</option>
+            ${providerOptions}
+          </select>
+          <select class="toolbar-select" id="md-license" aria-label="Filter by license">
+            <option value="all">All licenses</option>
+            <option value="open">Open weights</option>
+            <option value="proprietary">Closed API</option>
+          </select>
+          <select class="toolbar-select" id="md-cap" aria-label="Filter by capability">
+            <option value="all">Any capability</option>
+            <option value="tools">Tool calling</option>
+            <option value="json">Structured JSON</option>
+            <option value="cache">Prompt cache</option>
+            <option value="batch">Batch pricing</option>
+            <option value="vision">Vision</option>
+          </select>
+          <select class="toolbar-select" id="md-price" aria-label="Filter by price ceiling">
+            <option value="all">Any price</option>
+            <option value="0.5">Under $0.50/1M</option>
+            <option value="2">Under $2/1M</option>
+            <option value="5">Under $5/1M</option>
+          </select>
+        </div>
+        <input class="search-box" type="search" id="md-search" placeholder="Filter name, provider, or id" aria-label="Filter directory" />
+      </div>
+      <div class="table-wrap table-wrap-sticky" tabindex="0" role="region" aria-labelledby="md-heading">
+        <table id="models-dir-table">
+          <thead>
+            <tr>
+              <th scope="col" class="sticky-col">Model &amp; API ID</th>
+              <th scope="col">Provider</th>
+              <th scope="col" class="right">In / 1M</th>
+              <th scope="col" class="right">Out / 1M</th>
+              <th scope="col" class="right">Cache read</th>
+              <th scope="col" class="right">Context</th>
+              <th scope="col">Capabilities</th>
+              <th scope="col" class="right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dirRows}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <div class="section">${renderProKitBanner(ctx)}</div>
   </div>`;
 
   return renderLayout({
-    title: 'LLM Pricing Directory — All Models',
-    description: `Browse live API pricing, caching discounts, and GPU VRAM calculators for ${priorityModels.length} top LLMs across OpenAI, Anthropic, Google, DeepSeek, Mistral, Meta, and Qwen.`,
+    title: 'Model directory & production defaults',
+    description: `Filter ${priorityModels.length} LLM API endpoints by token price, prompt caching, tool calling, license, and context window.`,
     canonicalPath: '/models/',
     activeNav: 'models',
     bodyHtml,
@@ -616,7 +753,7 @@ console.log(res.choices[0].message.content);`;
 
     ${benchItems.length ? `
     <section class="section">
-      <h2>Empirical Benchmark Profile</h2>
+      <h2>Benchmark scores</h2>
       <div class="bench-list">
         ${benchItems
           .map((b) => {
@@ -634,34 +771,45 @@ console.log(res.choices[0].message.content);`;
     </section>` : ''}
 
     <section class="section">
-      <h2>Interactive Monthly TCO Calculator</h2>
+      <h2>Monthly cost estimate</h2>
       <div class="calc-shell" id="model-tco-calc" data-gpu-monthly="${gpuTier ? gpuTier.monthly24x7Usd : 0}" data-gpu-name="${escapeHtml(gpuTier ? gpuTier.name : '')}">
         <div class="calc-controls">
-          <div class="control-group"><div class="control-label"><span>Tasks / Day</span><span class="control-value" id="mc-rpd-val">5,000/day</span></div><input id="mc-rpd" type="range" min="100" max="200000" step="100" value="5000" /></div>
-          <div class="control-group"><div class="control-label"><span>Turns / Task</span><span class="control-value" id="mc-turns-val">1 turn</span></div><input id="mc-turns" type="range" min="1" max="20" step="1" value="1" /></div>
-          <div class="control-group"><div class="control-label"><span>Base Input Tokens</span><span class="control-value" id="mc-in-val">1,500 tok</span></div><input id="mc-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
-          <div class="control-group"><div class="control-label"><span>Output Tokens / Turn</span><span class="control-value" id="mc-out-val">500 tok</span></div><input id="mc-out" type="range" min="50" max="8000" step="50" value="500" /></div>
-          <div class="control-group"><div class="control-label"><span>Cache Hit Rate</span><span class="control-value" id="mc-cache-val">25%</span></div><input id="mc-cache" type="range" min="0" max="95" step="5" value="25" /></div>
-          ${m.batchInputPer1M ? `<label class="toggle-row" for="mc-batch"><span>Use Batch Pricing (${escapeHtml(formatPer1M(m.batchInputPer1M))}/1M)</span><input id="mc-batch" type="checkbox" /></label>` : ''}
+          <div class="control-group"><div class="control-label"><span>Tasks / day</span><span class="control-value" id="mc-rpd-val">5,000/day</span></div><input id="mc-rpd" type="range" min="100" max="200000" step="100" value="5000" /></div>
+          <div class="control-group"><div class="control-label"><span>Turns / task</span><span class="control-value" id="mc-turns-val">1 turn</span></div><input id="mc-turns" type="range" min="1" max="20" step="1" value="1" /></div>
+          <div class="control-group"><div class="control-label"><span>Base input tokens</span><span class="control-value" id="mc-in-val">1,500 tok</span></div><input id="mc-in" type="range" min="100" max="32000" step="100" value="1500" /></div>
+          <div class="control-group"><div class="control-label"><span>Output tokens / turn</span><span class="control-value" id="mc-out-val">500 tok</span></div><input id="mc-out" type="range" min="50" max="8000" step="50" value="500" /></div>
+          <div class="control-group"><div class="control-label"><span>Cache hit rate</span><span class="control-value" id="mc-cache-val">25%</span></div><input id="mc-cache" type="range" min="0" max="95" step="5" value="25" /></div>
+          ${m.batchInputPer1M ? `<label class="toggle-row" for="mc-batch"><span>Use Batch pricing (${escapeHtml(formatPer1M(m.batchInputPer1M))}/1M)</span><input id="mc-batch" type="checkbox" /></label>` : ''}
         </div>
         <div class="card">
           <div class="calc-head-bar">
             <span class="text-strong" style="font-size:0.95rem;">Projected bill</span>
             <div class="util-actions">
               <button class="btn btn-secondary btn-xs" type="button" id="mc-share-btn">Copy link</button>
-              <button class="btn btn-secondary btn-xs" type="button" id="mc-md-btn">Copy Markdown</button>
+              <button class="btn btn-primary btn-xs" type="button" id="mc-export-gate">Export config &amp; report</button>
             </div>
           </div>
           <div class="result-grid">
-            <div class="result-box highlight"><div class="result-k">Estimated Monthly Bill</div><div class="result-v" id="mc-monthly">—</div></div>
-            <div class="result-box"><div class="result-k">Annualized Run-Rate</div><div class="result-v" id="mc-annual">—</div></div>
-            <div class="result-box"><div class="result-k">Cost / Task</div><div class="result-v" id="mc-per-req">—</div></div>
+            <div class="result-box highlight"><div class="result-k">Estimated monthly bill</div><div class="result-v" id="mc-monthly">—</div></div>
+            <div class="result-box"><div class="result-k">Annualized run-rate</div><div class="result-v" id="mc-annual">—</div></div>
+            <div class="result-box"><div class="result-k">Cost / task</div><div class="result-v" id="mc-per-req">—</div></div>
           </div>
           ${gpuTier ? `<p id="mc-breakeven" style="font-size:0.9rem;color:var(--text-muted);background:var(--bg-elevated);padding:10px 12px;border-radius:8px;border:1px solid var(--border);margin:0 0 14px;"></p>` : ''}
-          <h3 style="font-size:0.95rem;margin:0 0 10px;">Closest Alternatives (Same Workload)</h3>
+          <h3 style="font-size:0.95rem;margin:0 0 10px;">Closest alternatives (same workload)</h3>
           <div class="bar-list" id="mc-alt-bars"></div>
+          <div class="guidance-callout" id="mc-guidance"></div>
         </div>
       </div>
+    </section>
+
+    <section class="section prose">
+      <h2>Billing notes &amp; caveats</h2>
+      <ul>
+        <li><strong>Reference bill (10M input + 2M output):</strong> <code>$${(m.inputPer1M * 10 + m.outputPer1M * 2).toFixed(2)}/mo</code> before caching or batch discounts.</li>
+        <li><strong>Output multiplier:</strong> Output tokens cost <strong>${(m.outputPer1M / Math.max(m.inputPer1M, 0.0001)).toFixed(1)}×</strong> input tokens.${m.outputPer1M / Math.max(m.inputPer1M, 0.0001) >= 4 ? ' Cap <code>max_tokens</code> and trim verbose system prompts so long replies do not dominate the invoice.' : ''}</li>
+        <li><strong>Prompt caching:</strong> ${m.cacheReadPer1M !== null ? `Cached prefix reads bill at ${formatPer1M(m.cacheReadPer1M)}/1M (${Math.round((1 - m.cacheReadPer1M / Math.max(m.inputPer1M, 0.0001)) * 100)}% off input). Place static instructions and tool schemas first so the leading block stays above 1,024 tokens.` : 'No separate cache-read rate is listed on this endpoint. Multi-turn agent loops pay full input rates on every step.'}</li>
+        <li><strong>Self-hosting:</strong> ${m.isOpenWeight && gpuTier ? `Open weights (~${m.vramQ4GB} GB Q4_K_M VRAM on ${gpuTier.name}, ~$${gpuTier.monthly24x7Usd}/mo 24/7). Renting a dedicated GPU only wins once monthly API spend consistently clears $${gpuTier.monthly24x7Usd}/mo.` : 'Closed-weight API model. You cannot self-host it; compare open-weight models in the directory if data residency or flat GPU spend matters.'}</li>
+      </ul>
     </section>
 
     ${m.isOpenWeight && gpuTier ? `
@@ -872,56 +1020,56 @@ function generateKitManifest(ctx) {
 function renderDocsPage(ctx) {
   const bodyHtml = `<div class="container prose">
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Documentation' }], ctx.urlFor)}
-    <p class="meta-line">Pro Kit v2.0 · Self-service documentation</p>
-    <h1>TokenMeter FinOps Pro Kit Documentation</h1>
-    <p class="hero-sub">Zero-dependency setup guide for the local OpenAI-compatible smart proxy, daily cloud-synced Node.js/Python routers, and multi-format log auditor.</p>
+    <p class="meta-line">Local kit v2.0 · Node.js &gt;= 20 or Python &gt;= 3.10</p>
+    <h1>TokenMeter Router &amp; Auditor Documentation</h1>
+    <p class="hero-sub">Setup steps for the local OpenAI-compatible proxy on <code>localhost:8787</code>, daily cloud-synced routing tables, and CSV/JSONL usage-log auditing.</p>
 
-    <h2>1. Quick Start (60 Seconds)</h2>
-    <div class="code-block"><div class="code-head"><span>Terminal (Node.js &gt;= 20 or Python &gt;= 3.10)</span></div>
+    <h2>1. Quick start</h2>
+    <div class="code-block"><div class="code-head"><span>Terminal</span></div>
       <pre>unzip llm-finops-pro-kit-v1.zip -d tokenmeter-pro
 cd tokenmeter-pro
-node tests/run-kit-tests.mjs       # Runs full offline test suite
-node cli/tokenmeter.mjs doctor     # Checks runtime, live cloud sync &amp; API key
-node cli/tokenmeter.mjs sync       # Pulls latest daily routing table &amp; pricing</pre>
+node tests/run-kit-tests.mjs       # Offline test suite (no npm install)
+node cli/tokenmeter.mjs doctor     # Checks runtime, sync feed &amp; API key
+node cli/tokenmeter.mjs sync       # Pulls today's routing table &amp; prices</pre>
     </div>
 
-    <h2>2. Drop-In Local OpenAI-Compatible Smart Proxy</h2>
-    <p>Keep your existing OpenAI SDK, LangChain, Vercel AI SDK, Cursor, or Cline code unchanged — just point <code>baseURL</code> at your local proxy on <code>http://127.0.0.1:8787/v1</code> and pass <code>model: "auto"</code> (or <code>tokenmeter/cheap</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, <code>tokenmeter/frontier</code>):</p>
-    <div class="code-block"><div class="code-head"><span>Start proxy &amp; open live dashboard</span></div>
+    <h2>2. Local OpenAI-compatible proxy</h2>
+    <p>Keep your existing OpenAI SDK, LangChain, Vercel AI SDK, Cursor, or Cline code unchanged. Point <code>baseURL</code> at <code>http://127.0.0.1:8787/v1</code> and pass <code>model: "auto"</code> (or pin <code>tokenmeter/cheap</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, or <code>tokenmeter/frontier</code>):</p>
+    <div class="code-block"><div class="code-head"><span>Start proxy &amp; live telemetry view</span></div>
       <pre>export OPENROUTER_API_KEY="your-key"
 node cli/tokenmeter.mjs proxy --port 8787
-# Open http://127.0.0.1:8787/dashboard in your browser</pre>
+# Open http://127.0.0.1:8787/dashboard</pre>
     </div>
-    <p>For Docker / team deployments, edit <code>docker-compose.yml</code>, set <code>TOKENMETER_PROXY_TOKEN</code>, and run <code>docker compose up -d</code>. Non-loopback bindings require an auth token by default to protect your API key.</p>
+    <p>For shared servers or Docker, edit <code>docker-compose.yml</code>, set <code>TOKENMETER_PROXY_TOKEN</code>, and run <code>docker compose up -d</code>. Non-loopback bindings require an auth token by default so nobody can burn your key.</p>
 
-    <h2>3. How Daily Autonomous Cloud Upgrades Work</h2>
-    <p>Every day at <strong>02:15 UTC</strong>, TokenMeter updates two open, cache-friendly endpoints automatically:</p>
+    <h2>3. Daily routing table sync</h2>
+    <p>At <strong>02:15 UTC</strong> daily, GitHub Actions rebuilds two open JSON endpoints from live OpenRouter pricing:</p>
     <ul>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}"><code>/api/router-tiers.json</code></a> — Fresh optimal primary + fallback models for all 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) plus live pricing for ${ctx.totalModels} models.</li>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}"><code>/api/kit-manifest.json</code></a> — Latest kit version manifest and changelog checked by <code>tokenmeter doctor</code>.</li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}"><code>/api/router-tiers.json</code></a> — Primary + fallback models across 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) plus unit rates for ${ctx.totalModels} models.</li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}"><code>/api/kit-manifest.json</code></a> — Version manifest checked by <code>tokenmeter doctor</code>.</li>
     </ul>
-    <p>Both the Node.js and Python routers cache the synced table in <code>~/.tokenmeter/router-tiers.json</code> (24h TTL) and seamlessly fall back to the bundled snapshot if offline.</p>
+    <p>Both Node.js and Python clients cache the feed in <code>~/.tokenmeter/router-tiers.json</code> (24h TTL) and fall back to the bundled snapshot if offline.</p>
 
-    <h2>4. Multi-Format FinOps Log Auditor (CSV / JSONL → HTML Report)</h2>
-    <div class="code-block"><div class="code-head"><span>Generate Executive HTML Audit Report</span></div>
+    <h2>4. Audit CSV or JSONL usage logs</h2>
+    <div class="code-block"><div class="code-head"><span>Write standalone HTML report</span></div>
       <pre>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html
 node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre>
     </div>
-    <p>Auto-detects OpenRouter CSV exports, Anthropic/generic CSVs, OpenAI/LiteLLM JSONL logs, and TokenMeter Proxy JSONL logs. Calculates recoverable USD across Tier Routing, Prefix Prompt Caching, Async Batch APIs, and Exact Duplicate Query Caching.</p>
+    <p>Reads OpenRouter CSV exports, generic CSVs, OpenAI/LiteLLM JSONL logs, and proxy logs. Quantifies recoverable USD across tier routing, prefix caching, batch pricing, and exact duplicate prompts.</p>
 
-    <h2>5. Self-Service Troubleshooting</h2>
+    <h2>5. Common fixes</h2>
     <ul>
       <li><strong><code>Daily/Monthly budget exceeded</code>:</strong> Check or reset <code>~/.tokenmeter/budget-ledger.json</code>, or raise <code>dailyBudgetUsd</code> / <code>monthlyBudgetUsd</code>.</li>
-      <li><strong><code>Proxy refused non-loopback bind</code>:</strong> Keep default <code>127.0.0.1</code> for local apps, or set <code>TOKENMETER_PROXY_TOKEN</code> before binding to <code>0.0.0.0</code>.</li>
-      <li><strong><code>Offline / cloud sync failed</code>:</strong> Your router automatically uses <code>router/bundled-tiers.json</code>. Run <code>node cli/tokenmeter.mjs doctor</code> to verify HTTPS connectivity.</li>
-      <li><strong>Lost Download / Receipt / Invoice:</strong> All billing, VAT/tax receipts, and instant ZIP re-downloads are handled automatically by Gumroad (check your purchase email receipt).</li>
+      <li><strong><code>Proxy refused non-loopback bind</code>:</strong> Keep <code>127.0.0.1</code> for local apps, or set <code>TOKENMETER_PROXY_TOKEN</code> before binding to <code>0.0.0.0</code>.</li>
+      <li><strong><code>Offline / cloud sync failed</code>:</strong> The router continues on <code>router/bundled-tiers.json</code>. Run <code>node cli/tokenmeter.mjs doctor</code> to verify HTTPS access.</li>
+      <li><strong>Lost download or receipt:</strong> Invoices, VAT receipts, and ZIP re-downloads are served directly by Gumroad using your purchase email.</li>
     </ul>
-    <p>Security policy &amp; private bug reporting: <a href="${escapeHtml(ctx.urlFor('/security/'))}">Security &amp; Payment Safety</a>.</p>
+    <p>Security policy and private bug reporting: <a href="${escapeHtml(ctx.urlFor('/security/'))}">Security &amp; payments</a>.</p>
   </div>`;
 
   return renderLayout({
-    title: 'Pro Kit Documentation & Self-Service Support',
-    description: 'Setup guide, local OpenAI-compatible smart proxy, daily cloud routing sync, FinOps log auditor, Docker guide, and troubleshooting for TokenMeter Pro Kit v2.0.',
+    title: 'Documentation — Local router & log auditor',
+    description: 'Setup steps for the localhost:8787 OpenAI-compatible proxy, daily routing sync, and CSV/JSONL log auditor.',
     canonicalPath: '/docs/',
     activeNav: 'docs',
     bodyHtml,
@@ -935,103 +1083,105 @@ function renderProKitPage(ctx) {
   const priceDisplay = pk.priceDisplay || '$19';
   const numericPrice = priceDisplay.replace(/[^0-9.]/g, '') || '19.00';
 
+  const priceMap = {};
+  for (const m of ctx.models) {
+    priceMap[m.id] = { in: m.inputPer1M, out: m.outputPer1M, cache: m.cacheReadPer1M };
+  }
+  const cheapModel = [...ctx.models]
+    .filter((m) => m.blendedPer1M <= 0.3 && m.modalities?.hasTools)
+    .sort((a, b) => (b.valueScore ?? 0) - (a.valueScore ?? 0) || a.blendedPer1M - b.blendedPer1M)[0] || ctx.models[0];
+  const frontierModel = ctx.models[0];
+
   const bodyHtml = `<div class="container prose">
-    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'FinOps Pro Kit' }], ctx.urlFor)}
-    <p class="meta-line">${hasCheckout ? 'v2.0 · MIT commercial license · Instant ZIP download' : 'Early access · Open CSV and JSON dataset'}</p>
-    <h1>${escapeHtml(pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit')}</h1>
-    <p class="hero-sub">Drop in a zero-dependency local OpenAI-compatible smart proxy, daily cloud-synced 6-tier routing SDKs, and a multi-format FinOps log auditor.</p>
+    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Local router & auditor' }], ctx.urlFor)}
+    <p class="meta-line">${hasCheckout ? 'v2.0 · MIT license · Zero npm or pip dependencies' : 'Open CSV and JSON pricing feed'}</p>
+    <h1>${escapeHtml(pk.title || 'TokenMeter Local Router & Log Auditor')}</h1>
+    <p class="hero-sub">Stop sending simple classification, extraction, and summary turns to frontier rates. Run a local proxy on <code>localhost:8787</code>, enforce a hard daily USD cap, and audit real CSV/JSONL exports before touching production code.</p>
 
     <div class="offer-sheet" style="margin-block:24px;">
       <div>
         <div class="text-strong" style="font-size:1.75rem;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;">${hasCheckout ? escapeHtml(priceDisplay) : 'Free dataset'}</div>
-        <p style="margin-block-start:4px;">${hasCheckout ? 'One-time purchase · 17 zero-dependency files · Daily cloud routing updates via Gumroad.' : 'Download the live daily-synced CSV and JSON pricing matrix.'}</p>
+        <p style="margin-block-start:4px;">${hasCheckout ? 'One-time purchase · 17 local files · Daily routing JSON feed included.' : 'Download the daily-synced CSV and JSON pricing matrix.'}</p>
       </div>
       <div class="offer-actions">
         <div class="offer-btns">
           ${
             hasCheckout
-              ? `<a class="btn btn-primary" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Buy Pro Kit</a>
+              ? `<a class="btn btn-primary" href="${escapeHtml(pk.checkoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Get local kit (${escapeHtml(priceDisplay)})</a>
                  <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/docs/'))}">Read docs</a>`
               : `<a class="btn btn-primary" href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Download CSV</a>
                  <a class="btn btn-secondary" href="${escapeHtml(ctx.urlFor('/api/models.json'))}">View JSON API</a>`
           }
         </div>
-        <p class="offer-terms">${hasCheckout ? 'VAT/tax receipts and re-downloads handled automatically by Gumroad.' : 'No account required.'}</p>
+        <p class="offer-terms">${hasCheckout ? 'Receipts and re-downloads handled automatically by Gumroad.' : 'No account required.'}</p>
       </div>
     </div>
 
-    <h2>Live Sample Output (Multi-Format Log Auditor)</h2>
-    <div class="code-block">
-      <div class="code-head"><span>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html</span></div>
-      <pre>=== TokenMeter FinOps Audit v2.0 ===
-Source:             sample-openrouter.csv (25 records, 138,835 tokens)
-Pricing table:      cloud-cache (323 models synced daily)
-Sample spend:       $0.7038  (30-day run-rate: $21.11)
---- Recoverable Savings Opportunities ---
-1. Tier Routing:      $0.3204 ($9.61/mo)
-2. Prompt Caching:    $0.2166 ($6.50/mo)
-3. Async Batch API:   $0.2392 ($7.18/mo)
-4. Duplicate Cache:   $0.0000 ($0.00/mo)
-Estimated Savings:    $16.45/mo (78% bill cut)</pre>
-    </div>
+    <section class="auditor-workbench" id="log-auditor" style="max-inline-size:none;">
+      <h2 style="margin-block-start:0;">Test a usage log locally (20-row browser preview)</h2>
+      <p style="margin-block:4px 10px;max-inline-size:66ch;">Drop an OpenRouter CSV or OpenAI/LiteLLM JSONL export below — or load our 45-call sample log. Parsing runs strictly in your browser; nothing is uploaded.</p>
+      <div class="auditor-controls">
+        <label class="auditor-file-label">Upload CSV / JSONL<input type="file" id="la-file" accept=".csv,.jsonl,.txt" /></label>
+        <button class="btn btn-secondary btn-sm" type="button" id="la-load-sample">Load 45-call sample log</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="la-run-btn">Analyze log</button>
+        <span class="text-dim" style="font-size:0.8125rem;" id="la-status">Free browser limit: first 20 rows.</span>
+      </div>
+      <textarea class="prompt-box" id="la-input" style="min-block-size:112px;" placeholder="timestamp,model,prompt_tokens,completion_tokens,cached_tokens,task_type&#10;2026-12-27T08:00:00Z,anthropic/claude-opus-5.6,1400,120,0,classify"></textarea>
+      <div id="la-results" style="margin-block-start:14px;"></div>
+    </section>
 
-    <h2>Exact 17-File Package Manifest (Zero External Dependencies)</h2>
+    <h2>When you should not buy this</h2>
+    <p>If your app spends under <strong>$40/month</strong> on LLM APIs, stay on a single model and one SDK call. Routing adds a moving part that is not worth maintaining until wasted frontier calls or runaway loops actually show up on your invoice.</p>
+
+    <h2>What is in the 17-file archive</h2>
     <div class="table-wrap" style="margin-top:12px;">
       <table>
-        <thead><tr><th>Module Path</th><th>Purpose</th></tr></thead>
+        <thead><tr><th>Module path</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>Drop-in OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE streaming, live <code>/dashboard</code>)</td></tr>
-          <tr><td><code>router/smart-llm-router.mjs</code> + <code>.d.ts</code></td><td>Node.js ESM + TypeScript 6-tier router, budget circuit breaker &amp; SHA-256 response cache</td></tr>
+          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>Local OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE streaming, <code>/dashboard</code>)</td></tr>
+          <tr><td><code>router/smart-llm-router.mjs</code> + <code>.d.ts</code></td><td>Node.js ESM + TypeScript 6-tier router, USD budget cap &amp; SHA-256 response cache</td></tr>
           <tr><td><code>router/smart_llm_router.py</code></td><td>Python 3.10+ stdlib HTTPS router with <code>complete()</code>, <code>stream()</code> &amp; CLI</td></tr>
-          <tr><td><code>router/bundled-tiers.json</code></td><td>Offline 6-tier optimal routing table + 320+ live model prices (auto-syncs every 24h)</td></tr>
-          <tr><td><code>auditor/finops-log-auditor.mjs</code></td><td>OpenRouter CSV / JSONL parser exporting standalone Executive HTML Audit Reports</td></tr>
-          <tr><td><code>cli/tokenmeter.mjs</code></td><td>Unified CLI: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
-          <tr><td><code>spreadsheets/ai-saas-unit-economics-formulas.csv</code></td><td>Dynamic Excel/Sheets formulas + power-user stress test &amp; <code>FORMULA_GUIDE.md</code></td></tr>
-          <tr><td><code>prompts/20-token-compression-patterns.md</code></td><td>20 concrete Before/After production prompt &amp; JSON compression blueprints</td></tr>
-          <tr><td><code>tests/run-kit-tests.mjs</code></td><td>Automated end-to-end self-test suite verifying Node, Proxy, Cache, Auditor &amp; Python</td></tr>
-          <tr><td><code>Dockerfile</code> + <code>docker-compose.yml</code></td><td>One-command auth-protected container deployment</td></tr>
+          <tr><td><code>router/bundled-tiers.json</code></td><td>Offline 6-tier routing table + ${ctx.totalModels} live prices (auto-syncs every 24h)</td></tr>
+          <tr><td><code>auditor/finops-log-auditor.mjs</code></td><td>Unlimited OpenRouter CSV / JSONL parser writing standalone HTML audit reports</td></tr>
+          <tr><td><code>cli/tokenmeter.mjs</code></td><td>CLI commands: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
+          <tr><td><code>spreadsheets/ai-saas-unit-economics-formulas.csv</code></td><td>Excel/Sheets unit-economics formulas with power-user stress test</td></tr>
+          <tr><td><code>prompts/20-token-compression-patterns.md</code></td><td>20 concrete before/after prompt &amp; JSON compression examples</td></tr>
+          <tr><td><code>tests/run-kit-tests.mjs</code></td><td>End-to-end offline tests across Node, proxy, cache, auditor &amp; Python</td></tr>
+          <tr><td><code>Dockerfile</code> + <code>docker-compose.yml</code></td><td>Auth-protected container setup for shared team deployments</td></tr>
         </tbody>
       </table>
     </div>
 
-    <h2>What's Inside Pro Kit v2.0 (Self-Upgrading Suite)</h2>
+    <h2>Documentation &amp; open data</h2>
     <ul>
-      <li><strong>Drop-In Local OpenAI-Compatible Smart Proxy + Live Dashboard</strong> — Point any OpenAI SDK, LangChain, Cursor, or Cline app to <code>http://127.0.0.1:8787/v1</code> with <code>model: "auto"</code>. Includes SSE streaming, auth-protected Docker Compose, failover headers, and a live browser telemetry dashboard.</li>
-      <li><strong>Daily Auto-Upgrading Cloud Routing Table</strong> — Automatically syncs optimal primary + fallback models across 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) and ${ctx.totalModels}+ live model prices from TokenMeter's daily cloud feed.</li>
-      <li><strong>Zero-Dependency Node.js / TypeScript &amp; Python SDKs</strong> — Complete streaming HTTP clients (<code>.mjs</code> + <code>.d.ts</code> + stdlib <code>.py</code>) with persistent daily/monthly USD budget circuit breakers and SHA-256 response caching.</li>
-      <li><strong>Multi-Format FinOps Log Auditor → Executive HTML Report</strong> — Parses OpenRouter CSVs, OpenAI/LiteLLM JSONL logs, and proxy logs to quantify Tier Routing, Prompt Caching, Batch API, and Duplicate Query savings in a standalone shareable report.</li>
-      <li><strong>Unified CLI (<code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code>) &amp; Automated Self-Test Suite</strong> — Verified end-to-end across Node.js and Python with zero <code>npm install</code> or <code>pip install</code> required.</li>
-      <li><strong>Formula-Driven AI SaaS Unit Economics Sheet &amp; 20 Before/After Compression Blueprints</strong> — Live Excel/Google Sheets formulas plus 300+ lines of concrete prompt compression templates.</li>
-    </ul>
-
-    <h2>Autonomous Updates &amp; 24/7 Self-Service Support</h2>
-    <p>Pro Kit stays current forever without manual downloads — read the <a href="${escapeHtml(ctx.urlFor('/docs/'))}">v2.0 Documentation &amp; Troubleshooting Portal</a>.</p>
-
-    <h2>Free Open Data Access</h2>
-    <p>TokenMeter publishes its normalized daily pricing snapshot openly for developers, researchers, and AI agents:</p>
-    <ul>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}">Live Routing Tiers API (/api/router-tiers.json)</a></li>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}">Kit Update Manifest (/api/kit-manifest.json)</a></li>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/models.json'))}">JSON Endpoint (/api/models.json)</a></li>
-      <li><a href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">CSV Download (/api/models.csv)</a></li>
-      <li><a href="${escapeHtml(ctx.urlFor('/llms.txt'))}">llms.txt Machine-Readable Summary</a></li>
+      <li><a href="${escapeHtml(ctx.urlFor('/docs/'))}">Setup documentation &amp; troubleshooting</a></li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}">Daily routing tiers JSON (/api/router-tiers.json)</a></li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/models.json'))}">Full model rates JSON (/api/models.json)</a></li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">Full model rates CSV (/api/models.csv)</a></li>
     </ul>
   </div>`;
 
   return renderLayout({
-    title: 'FinOps Pro Kit — Smart LLM Router & Cost Auditor',
-    description: 'Cut LLM API bills 40–70% with drop-in Node.js/Python smart model routers, local OpenAI-compatible proxy, CLI token-log auditors, SaaS unit economics formulas, and daily cloud routing updates.',
+    title: 'Local router & usage-log auditor',
+    description: 'Run a zero-dependency OpenAI-compatible routing proxy on localhost:8787, audit CSV/JSONL usage logs locally, and cap runaway LLM spend.',
     canonicalPath: '/pro-kit/',
     activeNav: 'pro-kit',
     bodyHtml,
     ctx,
+    pageData: {
+      checkoutUrl: hasCheckout ? pk.checkoutUrl : '',
+      priceDisplay,
+      priceMap,
+      cheapModel: { id: cheapModel.id, name: shortModelName(cheapModel.name), in: cheapModel.inputPer1M, out: cheapModel.outputPer1M },
+      frontierModel: { id: frontierModel.id, name: shortModelName(frontierModel.name), in: frontierModel.inputPer1M, out: frontierModel.outputPer1M },
+    },
     jsonLd: hasCheckout
       ? [
           {
             '@context': 'https://schema.org',
             '@type': 'Product',
-            name: pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit',
-            description: 'Zero-dependency self-upgrading LLM FinOps toolkit featuring a local OpenAI-compatible smart proxy, Node.js/TypeScript & Python streaming SDKs, multi-format CSV/JSONL auditor, formula spreadsheet, and 20 compression blueprints.',
+            name: pk.title || 'TokenMeter Local Router & Log Auditor',
+            description: 'Zero-dependency local OpenAI-compatible smart proxy, Node.js/Python 6-tier routing SDKs, hard USD budget cap, and unlimited CSV/JSONL usage-log auditor.',
             offers: {
               '@type': 'Offer',
               price: numericPrice,
@@ -1047,23 +1197,23 @@ Estimated Savings:    $16.45/mo (78% bill cut)</pre>
 
 function renderAboutPage(ctx) {
   const bodyHtml = `<div class="container prose">
-    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'About & Methodology' }], ctx.urlFor)}
-    <h1>About TokenMeter &amp; Pricing Methodology</h1>
-    <p>TokenMeter is an automated developer FinOps reference built to eliminate guesswork in LLM API budgeting, prompt caching ROI, and cloud GPU self-hosting decisions.</p>
-    <h2>Data Sources &amp; Refresh Schedule</h2>
+    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Methodology' }], ctx.urlFor)}
+    <h1>How numbers are calculated</h1>
+    <p>TokenMeter publishes deterministic calculations built straight from public OpenRouter endpoint metadata. No model pays for placement, and partner links never alter rankings.</p>
+    <h2>Sources &amp; formulas</h2>
     <ul>
-      <li><strong>Live Model Pricing:</strong> Automatically synchronized daily at 02:15 UTC from public OpenRouter model endpoints covering ${ctx.totalModels} normalized paid models.</li>
-      <li><strong>Blended Price Formula:</strong> Standard 3:1 input-to-output ratio: <code>(Input × 3 + Output) / 4</code> per 1M tokens.</li>
-      <li><strong>Value Score:</strong> Computed as <code>Intelligence Index / max(Blended $/1M, $0.025)</code> for models with published Artificial Analysis benchmarks.</li>
-      <li><strong>VRAM Estimates:</strong> Q4_K_M estimated as <code>ceil(paramsB × 0.62 + 2.5 GB)</code>; FP16 estimated as <code>ceil(paramsB × 2.15 + 4.0 GB)</code>, plus interactive KV cache modeling per concurrent user.</li>
+      <li><strong>Token pricing:</strong> Pulled daily at 02:15 UTC from OpenRouter across ${ctx.totalModels} paid endpoints (aliases and duplicate variants excluded).</li>
+      <li><strong>Blended rate:</strong> Weighted 3:1 input-to-output formula: <code>(Input × 3 + Output) / 4</code> per 1M tokens.</li>
+      <li><strong>Value score:</strong> <code>Intelligence Index / max(Blended $/1M, $0.025)</code> where published Artificial Analysis scores exist.</li>
+      <li><strong>VRAM sizing:</strong> Q4_K_M weights at <code>ceil(paramsB × 0.62 + 2.5 GB)</code>; FP16 at <code>ceil(paramsB × 2.15 + 4.0 GB)</code>, plus dynamic KV cache scaled by context and concurrency.</li>
     </ul>
-    <h2>Editorial Independence</h2>
-    <p>Pricing and benchmark calculations are deterministic and generated directly from public API telemetry. Partner links never alter leaderboard sorting or calculator outputs.</p>
+    <h2>Known limits</h2>
+    <p>Endpoint prices reflect list API rates, not private enterprise volume contracts. Token estimates in the browser use a lightweight local heuristic and land within roughly 5%–12% of BPE tokenizers like <code>tiktoken</code>.</p>
   </div>`;
 
   return renderLayout({
-    title: 'About & Pricing Methodology',
-    description: 'How TokenMeter calculates blended LLM API pricing, Value Scores, prompt caching savings, and open-weight GPU VRAM requirements.',
+    title: 'Methodology & data sources',
+    description: 'How TokenMeter computes blended token prices, value scores, cache discounts, and GPU VRAM sizing from public OpenRouter metadata.',
     canonicalPath: '/about/',
     bodyHtml,
     ctx,

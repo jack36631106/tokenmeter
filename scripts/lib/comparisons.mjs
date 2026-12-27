@@ -121,16 +121,16 @@ export function renderCompareHub(pairs, ctx) {
         </section>`;
 
   const bodyHtml = `<div class="container">
-    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Compare Models' }], ctx.urlFor)}
-    <h1>Compare Up to Three LLM APIs Side-by-Side</h1>
-    <p class="hero-sub">Instant live pricing, multi-turn agent loop cost, capabilities, benchmark scores, and VRAM specs across ${escapeHtml(ctx.totalModels)} models.</p>
+    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Compare' }], ctx.urlFor)}
+    <h1>Compare two or three models</h1>
+    <p class="hero-sub">Side-by-side token rates, multi-turn loop estimates, tool/JSON support, and GPU memory specs across ${escapeHtml(ctx.totalModels)} endpoints.</p>
 
     <div class="card" id="custom-compare-hub">
       <div class="calc-head-bar">
         <span class="text-strong" style="font-size:0.95rem;">Custom 2- or 3-model matrix</span>
         <div class="util-actions">
           <button class="btn btn-secondary btn-xs" type="button" id="ch-share-btn">Copy link</button>
-          <button class="btn btn-secondary btn-xs" type="button" id="ch-md-btn">Copy Markdown</button>
+          <button class="btn btn-primary btn-xs" type="button" id="ch-export-gate">Export config &amp; report</button>
         </div>
       </div>
       <div class="grid-3" style="margin-bottom:16px;">
@@ -234,7 +234,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
           <span class="text-strong" style="font-size:0.95rem;">Monthly workload delta</span>
           <div class="util-actions">
             <button class="btn btn-secondary btn-xs" type="button" id="cc-share-btn">Copy link</button>
-            <button class="btn btn-secondary btn-xs" type="button" id="cc-md-btn">Copy Markdown</button>
+            <button class="btn btn-primary btn-xs" type="button" id="cc-export-gate">Export config &amp; report</button>
           </div>
         </div>
         <div class="result-grid">
@@ -256,7 +256,7 @@ export function renderComparisonPage(pair, relatedPairs, ctx) {
     </div>
 
     <section class="section">
-      <h2>Side-by-Side Specs & Pricing</h2>
+      <h2>Specifications and token rates</h2>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Metric</th><th>${escapeHtml(nameA)}</th><th>${escapeHtml(nameB)}</th></tr></thead>

@@ -41,6 +41,10 @@ export function renderLayout({
     : '';
   const allowedHosts = Array.isArray(ctx.allowedExternalHosts) ? ctx.allowedExternalHosts.join(',') : '';
 
+  const pk = monetization?.proKit || {};
+  const pkCheckoutUrl = String(pk.checkoutUrl || '').trim();
+  const pkPriceDisplay = pk.priceDisplay || '$19';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -68,6 +72,7 @@ export function renderLayout({
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${escapeHtml(urlFor('/'))}">TokenMeter</a>
+      <button class="quick-jump-btn" type="button" data-open-quickjump aria-label="Jump to any model or tool"><span>Find model</span> <kbd>Ctrl K</kbd></button>
       <button class="menu-toggle" type="button" aria-label="Toggle Menu" aria-expanded="false" data-menu-toggle>Menu</button>
       <nav class="nav-links" data-nav-links aria-label="Main navigation">
         <a class="${navClass('models')}" href="${escapeHtml(urlFor('/models/'))}">Models</a>
@@ -75,7 +80,7 @@ export function renderLayout({
         <a class="${navClass('calculators')}" href="${escapeHtml(urlFor('/calculators/'))}">Calculators</a>
         <a class="${navClass('docs')}" href="${escapeHtml(urlFor('/docs/'))}">Docs</a>
         <button class="theme-btn" type="button" data-theme-toggle aria-label="Switch color theme">Theme</button>
-        <a class="nav-cta ${navClass('pro-kit')}" href="${escapeHtml(urlFor('/pro-kit/'))}">Get Pro Kit</a>
+        <a class="nav-cta ${navClass('pro-kit')}" href="${escapeHtml(urlFor('/pro-kit/'))}">Local router</a>
       </nav>
     </div>
   </header>
@@ -90,7 +95,7 @@ export function renderLayout({
         <div class="footer-col">
           <a class="brand" href="${escapeHtml(urlFor('/'))}" style="display:inline-block;margin-bottom:10px;">TokenMeter</a>
           <p style="font-size:0.875rem;color:var(--text-muted);margin:0 0 10px;max-inline-size:34ch;">
-            Daily LLM API pricing, prompt-cache discounts, GPU VRAM sizing, and break-even calculators for ${escapeHtml(totalModels)} models.
+            Daily OpenRouter list rates, GPU memory math, and local request-routing tools across ${escapeHtml(totalModels)} endpoints.
           </p>
           <p style="font-size:0.8125rem;color:var(--text-dim);margin:0;">
             Synced ${escapeHtml(formatDateShort(updatedAt))} UTC
@@ -118,7 +123,7 @@ export function renderLayout({
         <div class="footer-col">
           <h4>Documentation &amp; legal</h4>
           <ul>
-            <li><a href="${escapeHtml(urlFor('/pro-kit/'))}">FinOps Pro Kit</a></li>
+            <li><a href="${escapeHtml(urlFor('/pro-kit/'))}">Local router &amp; auditor</a></li>
             <li><a href="${escapeHtml(urlFor('/docs/'))}">Setup documentation</a></li>
             <li><a href="${escapeHtml(urlFor('/about/'))}">Methodology</a></li>
             <li><a href="${escapeHtml(urlFor('/security/'))}">Security &amp; payments</a></li>
@@ -133,6 +138,38 @@ export function renderLayout({
       </div>
     </div>
   </footer>
+  <dialog class="tm-dialog" id="tm-quick-dialog" closedby="any" aria-labelledby="tm-qj-title">
+    <div class="tm-dialog-head">
+      <h2 id="tm-qj-title" class="sr-only">Jump to model or tool</h2>
+      <input type="search" id="tm-qj-input" class="qj-input" placeholder="Type a model ID, provider, or tool (e.g. opus, deepseek, vram, audit)…" autocomplete="off" autofocus />
+      <button type="button" class="btn btn-secondary btn-xs" data-close-dialog>Esc</button>
+    </div>
+    <div class="qj-results" id="tm-qj-results" role="listbox" aria-label="Quick jump results"></div>
+    <div class="tm-dialog-foot"><span>Arrow keys select · Enter opens · Esc closes</span><span>Live index: ${escapeHtml(totalModels)} models</span></div>
+  </dialog>
+  <dialog class="tm-dialog" id="tm-gate-dialog" closedby="any" aria-labelledby="tm-gate-title">
+    <div class="tm-dialog-head">
+      <h2 id="tm-gate-title" style="font-size:1.1rem;margin:0;">Production routing policy &amp; cost report</h2>
+      <button type="button" class="btn btn-secondary btn-xs" data-close-dialog>Close</button>
+    </div>
+    <div class="tm-dialog-body">
+      <p id="tm-gate-summary" class="tm-gate-summary"></p>
+      <div class="code-block" style="margin-block:12px;">
+        <div class="code-head"><span>router.config.json (preview)</span></div>
+        <pre id="tm-gate-config"></pre>
+      </div>
+      <div class="tm-gate-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="tm-gate-copy-basic">Copy basic summary</button>
+        <a class="btn btn-secondary btn-sm" href="${escapeHtml(urlFor('/pro-kit/#log-auditor'))}">Test 20-row log audit</a>
+        ${
+          pkCheckoutUrl
+            ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(pkCheckoutUrl)}" target="_blank" rel="noopener noreferrer" data-verified-external="1">Unlock local kit (${escapeHtml(pkPriceDisplay)})</a>`
+            : `<a class="btn btn-primary btn-sm" href="${escapeHtml(urlFor('/pro-kit/'))}">View local kit</a>`
+        }
+      </div>
+      <p class="tm-gate-note">Free preview includes the 2-tier estimate above. The ${escapeHtml(pkPriceDisplay)} local kit adds the 6-tier classifier, 3-deep provider failover, SHA-256 response cache, hard USD budget cap, and unlimited CSV/JSONL log auditing.</p>
+    </div>
+  </dialog>
   <div class="toast" id="tm-toast" role="status" aria-live="polite"></div>
   ${pageDataScript}
   <script src="${escapeHtml(urlFor('/assets/app.js'))}"${jsIntegrity} defer></script>
@@ -187,24 +224,25 @@ export function renderProKitBanner(ctx) {
   const { monetization, urlFor } = ctx;
   const pk = monetization.proKit || {};
   const hasCheckout = Boolean(pk.checkoutUrl && pk.checkoutUrl.trim());
+  const priceDisplay = pk.priceDisplay || '$19';
   const ctaHref = hasCheckout ? pk.checkoutUrl : urlFor('/pro-kit/');
   const ctaAttrs = hasCheckout
     ? `target="_blank" rel="noopener noreferrer" data-verified-external="1"`
     : '';
-  const ctaLabel = hasCheckout ? 'Buy Pro Kit' : 'View Pro Kit';
+  const ctaLabel = hasCheckout ? `Get local kit (${priceDisplay})` : 'View local kit';
   const terms = hasCheckout
-    ? `${pk.priceDisplay || '$19'} one-time · MIT license · 17 zero-dependency files`
-    : 'Free live CSV and JSON dataset available';
+    ? `${priceDisplay} one-time · Node.js & Python stdlib · MIT license`
+    : 'Free CSV and JSON dataset available';
 
   return `<div class="offer-sheet">
     <div>
-      <h3>Automate model routing in your own stack</h3>
-      <p>Run a local OpenAI-compatible proxy that sends routine prompts to fast models, audits CSV or JSONL logs, and syncs live token rates every day.</p>
+      <h3>Stop paying frontier rates for routine prompts</h3>
+      <p>Run a zero-dependency proxy on localhost:8787. Short classification and extraction turns route to sub-$0.30/1M models, hard turns stay on your primary model, and a local USD cap blocks runaway loops.</p>
     </div>
     <div class="offer-actions">
       <div class="offer-btns">
+        <a class="btn btn-secondary" href="${escapeHtml(urlFor('/pro-kit/#log-auditor'))}">Test log auditor</a>
         <a class="btn btn-primary" href="${escapeHtml(ctaHref)}" ${ctaAttrs}>${escapeHtml(ctaLabel)}</a>
-        <a class="btn btn-secondary" href="${escapeHtml(urlFor('/docs/'))}">Read docs</a>
       </div>
       <p class="offer-terms">${escapeHtml(terms)}</p>
     </div>

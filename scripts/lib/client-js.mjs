@@ -224,6 +224,186 @@ export const CLIENT_JS = `(() => {
   // Global Compare Basket state (used by both Leaderboard & Pareto chart on homepage)
   let compareTrayApi = null;
 
+  // Shared honest engineering guidance by monthly spend threshold
+  function guidanceHtml(monthly, label) {
+    if (!Number.isFinite(monthly) || monthly <= 0) return '';
+    if (monthly < 40) {
+      return '<strong>Next step (' + esc(label) + ' ' + fmtUsd(monthly) + '/mo):</strong> Stay on a single API and one SDK call. Routing adds a moving part that is not worth maintaining below $40/mo unless you need a hard USD cap against runaway loops.';
+    }
+    if (monthly <= 500) {
+      return '<strong>Next step (' + esc(label) + ' ' + fmtUsd(monthly) + '/mo):</strong> Export a 24-hour CSV or JSONL log and check how many calls hit frontier models for simple JSON or classification work. <a href="' + u('/pro-kit/#log-auditor') + '">Run the 20-row log audit</a>.';
+    }
+    return '<strong>Next step (' + esc(label) + ' ' + fmtUsd(monthly) + '/mo):</strong> At this run-rate, move routine turns onto a sub-$0.30/1M tier, enforce prefix caching above 1,024 tokens, and add a local USD cap. Also check <a href="' + u('/calculators/api-vs-self-hosted-break-even/') + '">GPU break-even</a>.';
+  }
+
+  // Native <dialog> close buttons & closedBy backdrop click fallback
+  document.addEventListener('click', (e) => {
+    const closeBtn = e.target.closest('[data-close-dialog]');
+    if (!closeBtn) return;
+    closeBtn.closest('dialog')?.close();
+  });
+
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dlg) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    document.querySelectorAll('dialog[closedby="any"]').forEach((dlg) => {
+      let downOutside = false;
+      dlg.addEventListener('pointerdown', (e) => { downOutside = isOutside(e, dlg); });
+      dlg.addEventListener('pointerup', (e) => { if (downOutside && isOutside(e, dlg)) dlg.close(); });
+    });
+  }
+
+  // Global Gated Routing Policy & Report Modal
+  const gateDialog = document.getElementById('tm-gate-dialog');
+  const gateSummary = document.getElementById('tm-gate-summary');
+  const gateConfig = document.getElementById('tm-gate-config');
+  const gateCopyBasic = document.getElementById('tm-gate-copy-basic');
+  let gateBasicText = '';
+
+  function openGateModal(opts) {
+    if (!gateDialog || !gateSummary || !gateConfig) return;
+    const baseName = opts.baselineName || 'primary model';
+    const fastName = opts.fastName || 'fast tier';
+    const baseId = opts.baselineId || opts.baselineSlug || 'openai/gpt-6.3-astra';
+    const fastId = opts.fastId || opts.fastSlug || 'deepseek/deepseek-v4.1-flash-1214';
+    const splitPct = Number.isFinite(opts.splitPct) ? opts.splitPct : 60;
+    const saved = Math.max(0, Number(opts.monthlyBase || 0) - Number(opts.monthlyRouted || 0));
+
+    gateSummary.innerHTML = '<strong>' + esc(opts.title || '2-tier routing estimate') + ':</strong> '
+      + 'Keeping 100% of this workload on <strong>' + esc(baseName) + '</strong> costs <strong>' + fmtUsd(opts.monthlyBase || 0) + '/mo</strong>. '
+      + 'Routing ' + splitPct + '% of routine turns to <strong>' + esc(fastName) + '</strong> drops the estimate to <strong class="text-signal">' + fmtUsd(opts.monthlyRouted || 0) + '/mo</strong>'
+      + (saved > 0 ? ' (saving ' + fmtUsd(saved) + '/mo, ' + fmtUsd(saved * 12) + '/yr).' : '.');
+
+    gateConfig.textContent = JSON.stringify({
+      proxy: 'http://127.0.0.1:8787/v1',
+      mode: '2-tier-preview',
+      defaultModel: baseId,
+      fastTier: { model: fastId, targetTrafficPct: splitPct },
+      hardDailyCapUsd: '[LOCKED — included in $19 local kit]',
+      sixTierClassifier: '[LOCKED — cheap / balanced / coding / vision / long_context / frontier]',
+      providerFailover: '[LOCKED — 3-deep automatic retry + SHA-256 response cache]',
+      unlimitedLogAudit: '[LOCKED — node cli/tokenmeter.mjs audit usage.csv --html report.html]',
+    }, null, 2);
+
+    gateBasicText = (opts.summaryLines || [
+      'TokenMeter 2-tier estimate',
+      'Single model (' + baseName + '): ' + fmtUsd(opts.monthlyBase || 0) + '/mo',
+      'With ' + splitPct + '% routed to ' + fastName + ': ' + fmtUsd(opts.monthlyRouted || 0) + '/mo (saves ' + fmtUsd(saved) + '/mo)',
+      'Link: ' + window.location.href,
+    ]).join('\\n');
+
+    if (!gateDialog.open) gateDialog.showModal();
+  }
+
+  if (gateCopyBasic) {
+    gateCopyBasic.addEventListener('click', () => copyText(gateBasicText, 'Basic summary copied'));
+  }
+
+  // Global Ctrl+K / Cmd+K Quick-Jump Dialog
+  const qjDialog = document.getElementById('tm-quick-dialog');
+  const qjInput = document.getElementById('tm-qj-input');
+  const qjResults = document.getElementById('tm-qj-results');
+  if (qjDialog && qjInput && qjResults) {
+    const STATIC_ITEMS = [
+      { label: 'Model directory & 4 defaults', sub: '/models/', href: u('/models/'), q: 'models directory defaults shortlist list' },
+      { label: 'Compare 2 or 3 models', sub: '/compare/', href: u('/compare/'), q: 'compare side by side matrix diff' },
+      { label: '20-row CSV/JSONL log auditor', sub: '/pro-kit/#log-auditor', href: u('/pro-kit/#log-auditor'), q: 'audit log csv jsonl wasted spend router' },
+      { label: 'Prompt token counter & agent loop', sub: 'Calculator', href: u('/calculators/prompt-token-counter-agent-cost/'), q: 'prompt token counter agent loop cache 1024' },
+      { label: 'RAG chatbot cost', sub: 'Calculator', href: u('/calculators/rag-chatbot-cost/'), q: 'rag chatbot chunks support' },
+      { label: 'AI coding agent cost', sub: 'Calculator', href: u('/calculators/ai-coding-agent-cost/'), q: 'coding agent cursor claude code' },
+      { label: 'VRAM & GPU sizer (Dense & MoE)', sub: 'Calculator', href: u('/calculators/llm-vram-gpu-calculator/'), q: 'vram gpu quantization moe deepseek fp8 q4' },
+      { label: 'API vs self-hosted break-even', sub: 'Calculator', href: u('/calculators/api-vs-self-hosted-break-even/'), q: 'break even self host gpu api' },
+      { label: 'Prompt caching & batch savings', sub: 'Calculator', href: u('/calculators/prompt-caching-batch-savings/'), q: 'prompt cache batch discount' },
+      { label: 'Vision & PDF OCR cost', sub: 'Calculator', href: u('/calculators/multimodal-vision-token-cost/'), q: 'vision pdf ocr image multimodal' },
+      { label: 'n8n / Dify self-hosted VPS', sub: 'Calculator', href: u('/calculators/n8n-dify-self-hosted-vps/'), q: 'n8n dify zapier vps docker' },
+      { label: 'SaaS AI gross margin', sub: 'Calculator', href: u('/calculators/saas-ai-margin-calculator/'), q: 'saas margin unit economics stripe' },
+      { label: 'Setup docs & proxy guide', sub: '/docs/', href: u('/docs/'), q: 'docs setup proxy localhost 8787 docker' },
+    ];
+    let qjIndex = [...STATIC_ITEMS];
+    let qjLoaded = false;
+    let qjActive = 0;
+
+    const loadModelIndex = async () => {
+      if (qjLoaded) return;
+      qjLoaded = true;
+      try {
+        const res = await fetch(u('/api/models.json'));
+        if (!res.ok) return;
+        const data = await res.json();
+        const extra = (data.models || []).slice(0, 140).map((m) => {
+          const short = String(m.name || m.id).includes(': ') ? String(m.name).split(': ').slice(1).join(': ') : String(m.name || m.id);
+          return {
+            label: short,
+            sub: '$' + m.blendedPer1M + '/1M · ' + fmtCtx(m.contextLength),
+            href: u('/models/' + safeSlug(m.slug) + '/'),
+            q: (m.name + ' ' + m.id + ' ' + m.provider).toLowerCase(),
+          };
+        });
+        qjIndex = [...STATIC_ITEMS, ...extra];
+        renderQj(qjInput.value);
+      } catch { /* stay on static items */ }
+    };
+
+    const renderQj = (rawQuery) => {
+      const q = String(rawQuery || '').trim().toLowerCase();
+      const hits = (q ? qjIndex.filter((it) => it.q.includes(q) || it.label.toLowerCase().includes(q)) : qjIndex).slice(0, 12);
+      qjActive = 0;
+      if (hits.length === 0) {
+        qjResults.innerHTML = '<p class="qj-empty">No matching model or tool. Try "opus", "deepseek", "vram", or "audit".</p>';
+        return;
+      }
+      qjResults.innerHTML = hits.map((it, idx) => '<a class="qj-item" role="option" aria-selected="' + (idx === 0 ? 'true' : 'false') + '" href="' + esc(it.href) + '">'
+        + '<span>' + esc(it.label) + '</span>'
+        + '<span class="qj-item-sub">' + esc(it.sub) + '</span>'
+        + '</a>').join('');
+    };
+
+    const openQuickJump = () => {
+      qjInput.value = '';
+      renderQj('');
+      if (!qjDialog.open) qjDialog.showModal();
+      loadModelIndex();
+      qjInput.focus();
+    };
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-quickjump]')) openQuickJump();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openQuickJump();
+      }
+    });
+
+    qjInput.addEventListener('input', () => renderQj(qjInput.value));
+    qjInput.addEventListener('keydown', (e) => {
+      const items = Array.from(qjResults.querySelectorAll('.qj-item'));
+      if (items.length === 0) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        qjActive = (qjActive + 1) % items.length;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        qjActive = (qjActive - 1 + items.length) % items.length;
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = items[qjActive];
+        if (target && target.href) window.location.href = target.href;
+        return;
+      } else {
+        return;
+      }
+      items.forEach((el, idx) => {
+        el.setAttribute('aria-selected', idx === qjActive ? 'true' : 'false');
+        if (idx === qjActive) el.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  }
+
   // 1) HOMEPAGE HERO MULTI-MODEL CALCULATOR
   const heroCalc = document.getElementById('hero-calc');
   if (heroCalc && Array.isArray(PAGE_DATA.heroModels)) {
@@ -233,16 +413,18 @@ export const CLIENT_JS = `(() => {
     const inT = document.getElementById('hc-in');
     const outT = document.getElementById('hc-out');
     const cache = document.getElementById('hc-cache');
+    const splitEl = document.getElementById('hc-split');
     const batch = document.getElementById('hc-batch');
     const barsEl = document.getElementById('hc-bars');
     const summaryEl = document.getElementById('hc-summary');
+    const guidanceEl = document.getElementById('hc-guidance');
     const presetBtns = Array.from(heroCalc.querySelectorAll('[data-preset]'));
     const unitBtns = Array.from(heroCalc.querySelectorAll('[data-unit]'));
     const promptText = document.getElementById('hc-prompt-text');
     const promptStats = document.getElementById('hc-prompt-stats');
     const applyTokBtn = document.getElementById('hc-apply-tokens');
     const shareBtn = document.getElementById('hc-share-btn');
-    const mdBtn = document.getElementById('hc-md-btn');
+    const exportGateBtn = document.getElementById('hc-export-gate');
 
     const logSteps = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
     const PRESETS = {
@@ -294,6 +476,7 @@ export const CLIENT_JS = `(() => {
       const inTok = Number(inT.value);
       const outTok = Number(outT.value);
       const cachePct = Number(cache.value);
+      const splitPct = Number(splitEl ? splitEl.value : 60);
       const isBatch = Boolean(batch.checked);
       const monthTasks = reqDay * 30;
 
@@ -302,6 +485,7 @@ export const CLIENT_JS = `(() => {
       document.getElementById('hc-in-val').textContent = fmtNum(inTok) + ' tok';
       document.getElementById('hc-out-val').textContent = fmtNum(outTok) + ' tok';
       document.getElementById('hc-cache-val').textContent = cachePct + '%';
+      if (splitEl) document.getElementById('hc-split-val').textContent = splitPct + '%';
 
       const rows = models.map((m) => {
         const monthly = calcWorkloadMonthly(m, reqDay, numTurns, inTok, outTok, cachePct, isBatch);
@@ -309,21 +493,26 @@ export const CLIENT_JS = `(() => {
         return { ...m, monthly, uncached };
       }).sort((a, b) => a.monthly - b.monthly);
 
-      lastRows = rows;
-      lastMeta = { reqDay, numTurns, inTok, outTok, cachePct, isBatch };
-
-      const maxCost = Math.max(...rows.map((r) => r.monthly), 0.01);
       const cheapest = rows[0];
       const priciest = rows[rows.length - 1];
-      const savingsPct = priciest.monthly > 0
-        ? (cheapest.monthly > 0 ? Math.min(99, Math.round((1 - cheapest.monthly / priciest.monthly) * 100)) : 100)
-        : 0;
+      const frontierRef = [...rows].sort((a, b) => (b.intelligenceIndex ?? 0) - (a.intelligenceIndex ?? 0) || b.monthly - a.monthly)[0] || priciest;
+      const routedMonthly = frontierRef.monthly * (1 - splitPct / 100) + cheapest.monthly * (splitPct / 100);
+      const routingSaved = Math.max(0, frontierRef.monthly - routedMonthly);
+
+      lastRows = rows;
+      lastMeta = { reqDay, numTurns, inTok, outTok, cachePct, splitPct, isBatch, cheapest, frontierRef, routedMonthly, routingSaved };
+
+      const maxCost = Math.max(...rows.map((r) => r.monthly), 0.01);
+      const savingsPct = frontierRef.monthly > 0 ? Math.min(99, Math.round((routingSaved / frontierRef.monthly) * 100)) : 0;
 
       if (summaryEl) {
         const avgIn = numTurns > 1 ? inTok + ((numTurns - 1) / 2) * (outTok + 250) : inTok;
         const monthlyM = ((monthTasks * numTurns * (avgIn + outTok)) / 1e6).toFixed(1);
         const turnNote = numTurns > 1 ? ' across ' + numTurns + '-turn loops' : '';
-        summaryEl.innerHTML = '<strong>' + esc(cheapest.shortName) + '</strong> is lowest at <strong class="text-signal">' + esc(formatHeroMetric(cheapest.monthly, monthTasks)) + '</strong> (' + fmtNum(monthlyM) + 'M tok/mo' + turnNote + ') — saving up to ' + savingsPct + '% (' + fmtUsd(Math.max(0, priciest.monthly - cheapest.monthly)) + '/mo) versus ' + esc(priciest.shortName) + '.';
+        summaryEl.innerHTML = 'Single-model ceiling on <strong>' + esc(frontierRef.shortName) + '</strong>: <strong>' + esc(formatHeroMetric(frontierRef.monthly, monthTasks)) + '</strong> (' + fmtNum(monthlyM) + 'M tok/mo' + turnNote + '). Routing ' + splitPct + '% of routine turns to <strong>' + esc(cheapest.shortName) + '</strong> drops this to <strong class="text-signal">' + esc(formatHeroMetric(routedMonthly, monthTasks)) + '</strong> (' + savingsPct + '% lower, ' + fmtUsd(routingSaved) + '/mo saved).';
+      }
+      if (guidanceEl) {
+        guidanceEl.innerHTML = guidanceHtml(frontierRef.monthly, frontierRef.shortName);
       }
 
       barsEl.innerHTML = rows.map((r, i) => {
@@ -406,21 +595,23 @@ export const CLIENT_JS = `(() => {
       });
     }
 
-    if (mdBtn) {
-      mdBtn.addEventListener('click', () => {
-        const lines = [
-          '### TokenMeter LLM Cost Estimate',
-          '- Workload: ' + fmtNum(lastMeta.reqDay) + ' tasks/day, ' + lastMeta.numTurns + ' turn(s), ' + fmtNum(lastMeta.inTok) + ' base input / ' + fmtNum(lastMeta.outTok) + ' output tok, ' + lastMeta.cachePct + '% cache hit' + (lastMeta.isBatch ? ' (Batch enabled)' : ''),
-          '',
-          '| Model | Provider | Monthly Est. | Annual Est. | Context |',
-          '| :--- | :--- | ---: | ---: | ---: |',
-          ...lastRows.map((r) => '| ' + r.shortName + ' | ' + r.provider + ' | ' + fmtUsd(r.monthly) + ' | ' + fmtUsd(r.monthly * 12) + ' | ' + fmtCtx(r.contextLength) + ' |'),
-        ];
-        copyText(lines.join('\\n'), 'Markdown table copied');
+    if (exportGateBtn) {
+      exportGateBtn.addEventListener('click', () => {
+        if (!lastMeta.frontierRef || !lastMeta.cheapest) return;
+        openGateModal({
+          title: 'Homepage 2-tier routing plan',
+          baselineName: lastMeta.frontierRef.shortName,
+          baselineSlug: lastMeta.frontierRef.slug,
+          fastName: lastMeta.cheapest.shortName,
+          fastSlug: lastMeta.cheapest.slug,
+          monthlyBase: lastMeta.frontierRef.monthly,
+          monthlyRouted: lastMeta.routedMonthly,
+          splitPct: lastMeta.splitPct,
+        });
       });
     }
 
-    [rpd, turns, inT, outT, cache, batch].forEach((el) => {
+    [rpd, turns, inT, outT, cache, splitEl, batch].forEach((el) => {
       if (!el) return;
       el.addEventListener('input', () => {
         if (el !== batch) presetBtns.forEach((b) => b.classList.remove('active'));
@@ -888,7 +1079,8 @@ export const CLIENT_JS = `(() => {
     const cache = document.getElementById('mc-cache');
     const batch = document.getElementById('mc-batch');
     const shareBtn = document.getElementById('mc-share-btn');
-    const mdBtn = document.getElementById('mc-md-btn');
+    const exportGateBtn = document.getElementById('mc-export-gate');
+    const guidanceEl = document.getElementById('mc-guidance');
     const resMonth = document.getElementById('mc-monthly');
     const resYear = document.getElementById('mc-annual');
     const resPerReq = document.getElementById('mc-per-req');
@@ -929,6 +1121,7 @@ export const CLIENT_JS = `(() => {
       resMonth.textContent = fmtUsd(monthly);
       resYear.textContent = fmtUsd(monthly * 12);
       resPerReq.textContent = '$' + (monthly / (reqDay * 30)).toFixed(5);
+      if (guidanceEl) guidanceEl.innerHTML = guidanceHtml(monthly, m.shortName);
 
       if (breakEvenEl && gpuMonthly > 0) {
         if (monthly > gpuMonthly) {
@@ -972,15 +1165,21 @@ export const CLIENT_JS = `(() => {
         copyText(url, 'Share link copied');
       });
     }
-    if (mdBtn) {
-      mdBtn.addEventListener('click', () => {
-        const lines = [
-          '### ' + m.shortName + ' Cost Projection',
-          '| Model | Monthly Bill | Annual Run-Rate |',
-          '| :--- | ---: | ---: |',
-          ...lastItems.map((x) => '| ' + x.shortName + ' | ' + fmtUsd(x.cost) + ' | ' + fmtUsd(x.cost * 12) + ' |'),
-        ];
-        copyText(lines.join('\\n'), 'Markdown table copied');
+    if (exportGateBtn) {
+      exportGateBtn.addEventListener('click', () => {
+        const fast = lastItems[0] || m;
+        const baseMonthly = calcWorkloadMonthly(m, Number(rpd.value), Number(turns ? turns.value : 1), Number(inT.value), Number(outT.value), Number(cache.value), Boolean(batch && batch.checked));
+        const routed = baseMonthly * 0.4 + fast.cost * 0.6;
+        openGateModal({
+          title: m.shortName + ' vs ' + fast.shortName,
+          baselineName: m.shortName,
+          baselineSlug: m.slug,
+          fastName: fast.shortName,
+          fastSlug: fast.slug,
+          monthlyBase: baseMonthly,
+          monthlyRouted: Math.min(baseMonthly, routed),
+          splitPct: 60,
+        });
       });
     }
 
@@ -997,7 +1196,7 @@ export const CLIENT_JS = `(() => {
     const outT = document.getElementById('cc-out');
     const cache = document.getElementById('cc-cache');
     const shareBtn = document.getElementById('cc-share-btn');
-    const mdBtn = document.getElementById('cc-md-btn');
+    const exportGateBtn = document.getElementById('cc-export-gate');
     let lastDelta = { costA: 0, costB: 0 };
 
     const p = new URLSearchParams(window.location.search);
@@ -1042,17 +1241,20 @@ export const CLIENT_JS = `(() => {
         copyText(writeParams({ rpd: rpd.value, in: inT.value, out: outT.value, cache: cache.value }), 'Share link copied');
       });
     }
-    if (mdBtn) {
-      mdBtn.addEventListener('click', () => {
-        const lines = [
-          '### ' + a.shortName + ' vs ' + b.shortName,
-          '| Metric | ' + a.shortName + ' | ' + b.shortName + ' |',
-          '| :--- | ---: | ---: |',
-          '| Input / 1M | $' + a.inputPer1M + ' | $' + b.inputPer1M + ' |',
-          '| Output / 1M | $' + a.outputPer1M + ' | $' + b.outputPer1M + ' |',
-          '| Monthly Est. (' + fmtNum(lastDelta.reqDay) + '/day) | ' + fmtUsd(lastDelta.costA) + ' | ' + fmtUsd(lastDelta.costB) + ' |',
-        ];
-        copyText(lines.join('\\n'), 'Markdown table copied');
+    if (exportGateBtn) {
+      exportGateBtn.addEventListener('click', () => {
+        const high = lastDelta.costA >= lastDelta.costB ? { m: a, c: lastDelta.costA } : { m: b, c: lastDelta.costB };
+        const low = lastDelta.costA >= lastDelta.costB ? { m: b, c: lastDelta.costB } : { m: a, c: lastDelta.costA };
+        openGateModal({
+          title: a.shortName + ' vs ' + b.shortName,
+          baselineName: high.m.shortName,
+          baselineSlug: high.m.slug,
+          fastName: low.m.shortName,
+          fastSlug: low.m.slug,
+          monthlyBase: high.c,
+          monthlyRouted: high.c * 0.4 + low.c * 0.6,
+          splitPct: 60,
+        });
       });
     }
 
@@ -1074,8 +1276,9 @@ export const CLIENT_JS = `(() => {
     const cache = document.getElementById('ch-cache');
     const batch = document.getElementById('ch-batch');
     const shareBtn = document.getElementById('ch-share-btn');
-    const mdBtn = document.getElementById('ch-md-btn');
+    const exportGateBtn = document.getElementById('ch-export-gate');
     const out = document.getElementById('pick-output');
+    let lastGateState = null;
 
     const params = new URLSearchParams(window.location.search);
     const listParam = params.get('models');
@@ -1162,6 +1365,16 @@ export const CLIENT_JS = `(() => {
       ];
       lastMd = mdLines.join('\\n');
 
+      const maxCost = Math.max(...costs);
+      const hiIdx = costs.indexOf(maxCost);
+      const loIdx = costs.indexOf(minCost);
+      lastGateState = {
+        base: picks[hiIdx],
+        fast: picks[loIdx],
+        cBase: costs[hiIdx],
+        cFast: costs[loIdx],
+      };
+
       out.innerHTML = '<div class="result-grid" style="grid-template-columns:repeat(' + picks.length + ', minmax(0, 1fr));">' + cardsHtml + '</div>'
         + '<div class="table-wrap" style="margin-bottom:14px;"><table>'
         + '<thead><tr><th>Metric</th>' + picks.map((m) => '<th>' + esc(m.shortName) + '</th>').join('') + '</tr></thead>'
@@ -1173,7 +1386,21 @@ export const CLIENT_JS = `(() => {
     };
 
     if (shareBtn) shareBtn.addEventListener('click', () => copyText(window.location.href, 'Comparison URL copied'));
-    if (mdBtn) mdBtn.addEventListener('click', () => copyText(lastMd, 'Markdown matrix copied'));
+    if (exportGateBtn) {
+      exportGateBtn.addEventListener('click', () => {
+        if (!lastGateState) return;
+        openGateModal({
+          title: lastGateState.base.shortName + ' vs ' + lastGateState.fast.shortName,
+          baselineName: lastGateState.base.shortName,
+          baselineSlug: lastGateState.base.slug,
+          fastName: lastGateState.fast.shortName,
+          fastSlug: lastGateState.fast.slug,
+          monthlyBase: lastGateState.cBase,
+          monthlyRouted: lastGateState.cBase * 0.4 + lastGateState.cFast * 0.6,
+          splitPct: 60,
+        });
+      });
+    }
 
     [selA, selB, selC, rpd, turns, inT, outT, cache, batch].forEach((el) => {
       if (!el) return;
@@ -1298,6 +1525,8 @@ export const CLIENT_JS = `(() => {
         }).join('');
       }
 
+      const gEl = document.querySelector('[data-calc-guidance]');
+      if (gEl) gEl.innerHTML = guidanceHtml(moCached, m.shortName);
       lastMd = [
         '### Agent Loop Cost Estimate (' + m.shortName + ')',
         '- Static prefix: ' + fmtNum(sysTok) + ' tok (' + (cacheEligible ? 'cache eligible' : 'below 1,024 cache min') + ')',
@@ -1339,6 +1568,8 @@ export const CLIENT_JS = `(() => {
       document.getElementById('rag-per-conv').textContent = fmtUsd(monthly / (Number(convs.value) * 30));
       document.getElementById('rag-saved').textContent = fmtUsd(Math.max(0, uncached - monthly));
       document.getElementById('rag-tokens-sub').textContent = fmtNum(Math.round((totalReqsPerDay * 30 * (ragIn + Number(outTok.value))) / 1e6)) + 'M tokens/month';
+      const gEl = document.querySelector('[data-calc-guidance]');
+      if (gEl) gEl.innerHTML = guidanceHtml(monthly, m.shortName);
     };
     [sel, convs, turns, chunks, chunkTok, cache, outTok].forEach((e) => e && e.addEventListener('input', run));
     run();
@@ -1369,6 +1600,8 @@ export const CLIENT_JS = `(() => {
       document.getElementById('code-monthly').textContent = fmtUsd(monthly);
       document.getElementById('code-per-dev').textContent = fmtUsd(perDev);
       document.getElementById('code-vs-seat').textContent = perDev <= 20 ? 'Beats $20 flat seat' : Math.round((perDev / 20) * 10) / 10 + '× $20 flat seat';
+      const gEl = document.querySelector('[data-calc-guidance]');
+      if (gEl) gEl.innerHTML = guidanceHtml(monthly, m.shortName);
     };
     [sel, devs, tasks, steps, ctx, cache].forEach((e) => e && e.addEventListener('input', run));
     run();
@@ -1651,6 +1884,218 @@ export const CLIENT_JS = `(() => {
     };
     [sel, price, users, qDay, tokQ, stripe].forEach((e) => e && e.addEventListener('input', run));
     run();
+  }
+
+  // 8) /models/ DIRECTORY INTERACTIVE FILTERING
+  const dirTable = document.getElementById('models-dir-table');
+  if (dirTable) {
+    const rows = Array.from(dirTable.querySelectorAll('tbody tr'));
+    const qEl = document.getElementById('md-search');
+    const provEl = document.getElementById('md-provider');
+    const licEl = document.getElementById('md-license');
+    const capEl = document.getElementById('md-cap');
+    const priceEl = document.getElementById('md-price');
+    const countEl = document.getElementById('md-count');
+
+    const applyDir = () => {
+      const q = (qEl?.value || '').trim().toLowerCase();
+      const prov = provEl ? provEl.value : 'all';
+      const lic = licEl ? licEl.value : 'all';
+      const cap = capEl ? capEl.value : 'all';
+      const maxP = priceEl && priceEl.value !== 'all' ? Number(priceEl.value) : Infinity;
+
+      let shown = 0;
+      rows.forEach((tr) => {
+        const d = tr.dataset;
+        let ok = true;
+        if (q && !d.search.includes(q)) ok = false;
+        if (prov !== 'all' && d.provider !== prov) ok = false;
+        if (lic === 'open' && d.open !== '1') ok = false;
+        if (lic === 'proprietary' && d.open === '1') ok = false;
+        if (cap === 'tools' && d.tools !== '1') ok = false;
+        if (cap === 'json' && d.json !== '1') ok = false;
+        if (cap === 'cache' && d.cache !== '1') ok = false;
+        if (cap === 'batch' && d.batch !== '1') ok = false;
+        if (cap === 'vision' && d.vision !== '1') ok = false;
+        if (Number(d.blended) > maxP) ok = false;
+        tr.hidden = !ok;
+        if (ok) shown++;
+      });
+      if (countEl) countEl.textContent = 'Showing ' + shown + ' of ' + rows.length;
+    };
+
+    [qEl, provEl, licEl, capEl, priceEl].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('input', applyDir);
+      el.addEventListener('change', applyDir);
+    });
+  }
+
+  // 9) /pro-kit/#log-auditor 20-ROW BROWSER USAGE-LOG AUDITOR GATE
+  const laInput = document.getElementById('la-input');
+  const laFile = document.getElementById('la-file');
+  const laSample = document.getElementById('la-load-sample');
+  const laRun = document.getElementById('la-run-btn');
+  const laStatus = document.getElementById('la-status');
+  const laResults = document.getElementById('la-results');
+  if (laInput && laResults && PAGE_DATA.priceMap) {
+    const FREE_LIMIT = 20;
+    const priceMap = PAGE_DATA.priceMap;
+    const cheapTarget = PAGE_DATA.cheapModel || { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'Fast tier', in: 0.14, out: 0.28 };
+    const frontierFallback = PAGE_DATA.frontierModel || { id: 'anthropic/claude-opus-5.6', name: 'Frontier', in: 4, out: 20 };
+
+    const buildSampleLog = () => {
+      const lines = ['timestamp,model,prompt_tokens,completion_tokens,cached_tokens,task_type'];
+      const tasks = ['classify', 'extract_json', 'faq_reply', 'summarize', 'debug_code', 'arch_review', 'classify', 'triage', 'extract_json'];
+      for (let i = 0; i < 45; i++) {
+        const t = tasks[i % tasks.length];
+        const model = i % 5 === 0 ? frontierFallback.id : (i % 3 === 0 ? 'openai/gpt-6.3-astra' : frontierFallback.id);
+        const promptTok = t === 'debug_code' || t === 'arch_review' ? 6800 + (i % 4) * 900 : 1250 + (i % 5) * 320;
+        const outTok = t === 'classify' || t === 'triage' ? 95 : (t === 'extract_json' ? 210 : 540);
+        const cached = i % 4 === 0 ? Math.round(promptTok * 0.6) : 0;
+        const hr = String(8 + (i % 12)).padStart(2, '0');
+        const mn = String((i * 7) % 60).padStart(2, '0');
+        lines.push('2026-12-27T' + hr + ':' + mn + ':00Z,' + model + ',' + promptTok + ',' + outTok + ',' + cached + ',' + t);
+      }
+      return lines.join('\\n');
+    };
+
+    const parseRecords = (raw) => {
+      const text = String(raw || '').trim();
+      if (!text) return [];
+      const lines = text.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length === 0) return [];
+      const records = [];
+      if (lines[0].startsWith('{')) {
+        for (const line of lines) {
+          try {
+            const obj = JSON.parse(line);
+            records.push({
+              model: String(obj.model || frontierFallback.id),
+              inTok: Number(obj.prompt_tokens ?? obj.input_tokens ?? obj.usage?.prompt_tokens ?? 1000) || 0,
+              outTok: Number(obj.completion_tokens ?? obj.output_tokens ?? obj.usage?.completion_tokens ?? 250) || 0,
+              cachedTok: Number(obj.cached_tokens ?? obj.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+              task: String(obj.task_type || obj.task || 'request'),
+            });
+          } catch { /* skip malformed line */ }
+        }
+        return records;
+      }
+      // CSV path
+      const headers = lines[0].toLowerCase().split(',').map((h) => h.trim().replace(/^"|"$/g, ''));
+      const idxModel = headers.findIndex((h) => h.includes('model'));
+      const idxIn = headers.findIndex((h) => h.includes('prompt') || h.includes('input') || h.includes('tokens_in'));
+      const idxOut = headers.findIndex((h) => h.includes('completion') || h.includes('output') || h.includes('tokens_out'));
+      const idxCache = headers.findIndex((h) => h.includes('cache'));
+      const idxTask = headers.findIndex((h) => h.includes('task') || h.includes('type'));
+      const start = idxModel !== -1 || idxIn !== -1 ? 1 : 0;
+      for (let i = start; i < lines.length; i++) {
+        const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+        if (cols.length < 3) continue;
+        records.push({
+          model: idxModel !== -1 ? (cols[idxModel] || frontierFallback.id) : (cols[1] || frontierFallback.id),
+          inTok: Number(idxIn !== -1 ? cols[idxIn] : cols[2]) || 0,
+          outTok: Number(idxOut !== -1 ? cols[idxOut] : cols[3]) || 0,
+          cachedTok: Number(idxCache !== -1 ? cols[idxCache] : (cols[4] || 0)) || 0,
+          task: idxTask !== -1 ? (cols[idxTask] || 'request') : (cols[5] || 'request'),
+        });
+      }
+      return records;
+    };
+
+    const runAudit = () => {
+      const all = parseRecords(laInput.value);
+      if (all.length === 0) {
+        laResults.innerHTML = '<p style="margin:0;color:var(--text-muted);font-size:0.875rem;">No valid CSV or JSONL rows detected. Click <strong>Load 45-call sample log</strong> to test immediately.</p>';
+        return;
+      }
+      const slice = all.slice(0, FREE_LIMIT);
+      const lockedCount = Math.max(0, all.length - FREE_LIMIT);
+      if (laStatus) {
+        laStatus.textContent = lockedCount > 0
+          ? 'Previewing ' + slice.length + ' of ' + all.length + ' rows (' + lockedCount + ' locked in browser preview).'
+          : 'Analyzed all ' + slice.length + ' rows locally.';
+      }
+
+      let spend = 0;
+      let routeSave = 0;
+      let cacheSave = 0;
+      const flagged = [];
+      for (const r of slice) {
+        const p = priceMap[r.model] || { in: frontierFallback.in, out: frontierFallback.out, cache: frontierFallback.in * 0.1 };
+        const uncachedIn = Math.max(0, r.inTok - r.cachedTok);
+        const cacheRate = p.cache !== null && p.cache !== undefined ? Math.min(p.cache, p.in) : p.in * 0.5;
+        const cost = (uncachedIn * p.in + r.cachedTok * cacheRate + r.outTok * p.out) / 1e6;
+        spend += cost;
+
+        const isRoutine = /classif|extract|triage|faq|tag|summar|route/i.test(r.task) || (r.outTok <= 260 && r.inTok <= 3000);
+        const isFrontier = (p.in * 3 + p.out) / 4 >= 1.5;
+        let recSave = 0;
+        let reason = '';
+        if (isRoutine && isFrontier) {
+          const fastCost = (r.inTok * cheapTarget.in + r.outTok * cheapTarget.out) / 1e6;
+          recSave = Math.max(0, cost - fastCost);
+          routeSave += recSave;
+          reason = 'Route to fast tier (' + cheapTarget.name + ')';
+        } else if (r.cachedTok === 0 && r.inTok >= 1024 && p.cache !== null && p.cache < p.in) {
+          const cSave = (r.inTok * 0.65 * (p.in - p.cache)) / 1e6;
+          cacheSave += cSave;
+          recSave = cSave;
+          reason = 'Uncached >=1,024-tok prefix';
+        }
+        if (recSave > 0 && flagged.length < 6) {
+          flagged.push({ model: r.model, task: r.task, cost, recSave, reason });
+        }
+      }
+
+      const totalRecover = Math.min(spend * 0.92, routeSave + cacheSave);
+      const scale30 = 30;
+      const runRate = spend * scale30;
+      const save30 = totalRecover * scale30;
+      const cutPct = spend > 0 ? Math.round((totalRecover / spend) * 100) : 0;
+
+      const gateHtml = lockedCount > 0
+        ? '<div class="gate-lock-bar">'
+          + '<div><h3>' + lockedCount + ' more log rows locked in browser preview</h3>'
+          + '<p>Run <code>node cli/tokenmeter.mjs audit your-log.csv --html report.html</code> locally for unlimited rows, duplicate-query detection, standalone HTML reports, and the <code>localhost:8787</code> auto-router with a hard USD cap.</p></div>'
+          + (PAGE_DATA.checkoutUrl
+              ? '<a class="btn btn-primary btn-sm" href="' + esc(PAGE_DATA.checkoutUrl) + '" target="_blank" rel="noopener noreferrer" data-verified-external="1">Unlock local kit (' + esc(PAGE_DATA.priceDisplay || '$19') + ')</a>'
+              : '<a class="btn btn-primary btn-sm" href="' + u('/docs/') + '">Read setup docs</a>')
+          + '</div>'
+        : '';
+
+      const tableHtml = flagged.length
+        ? '<div class="table-wrap" style="margin-top:12px;"><table>'
+          + '<thead><tr><th>Model</th><th>Task</th><th>Issue</th><th class="right">Call cost</th><th class="right">Saveable</th></tr></thead>'
+          + '<tbody>' + flagged.map((f) => '<tr><td><code>' + esc(f.model) + '</code></td><td>' + esc(f.task) + '</td><td>' + esc(f.reason) + '</td><td class="right num">' + fmtUsd(f.cost) + '</td><td class="right num text-signal">' + fmtUsd(f.recSave) + '</td></tr>').join('') + '</tbody>'
+          + '</table></div>'
+        : '<p style="margin:8px 0 0;font-size:0.875rem;color:var(--text-muted);">No obvious over-spending calls found in the first ' + slice.length + ' rows.</p>';
+
+      laResults.innerHTML = '<div class="result-grid">'
+        + '<div class="result-box"><div class="result-k">Rows audited</div><div class="result-v">' + slice.length + ' / ' + all.length + '</div><div class="result-s">Processed locally in browser</div></div>'
+        + '<div class="result-box"><div class="result-k">Sample spend (×30/mo)</div><div class="result-v">' + fmtUsd(spend) + '</div><div class="result-s">' + fmtUsd(runRate) + ' projected / mo</div></div>'
+        + '<div class="result-box highlight"><div class="result-k">Recoverable (' + cutPct + '%)</div><div class="result-v">' + fmtUsd(totalRecover) + '</div><div class="result-s">' + fmtUsd(save30) + '/mo at this daily rate</div></div>'
+        + '</div>'
+        + tableHtml
+        + gateHtml;
+    };
+
+    if (laSample) {
+      laSample.addEventListener('click', () => {
+        laInput.value = buildSampleLog();
+        runAudit();
+      });
+    }
+    if (laRun) laRun.addEventListener('click', runAudit);
+    if (laFile) {
+      laFile.addEventListener('change', async () => {
+        const f = laFile.files?.[0];
+        if (!f) return;
+        const text = await f.text();
+        laInput.value = text.slice(0, 200000);
+        runAudit();
+      });
+    }
   }
 })();
 `;

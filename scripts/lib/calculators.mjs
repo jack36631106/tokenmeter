@@ -99,10 +99,41 @@ export function renderCalculatorsHub(ctx) {
     ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Calculators' }], ctx.urlFor)}
     <div class="section-head" style="margin-top:8px;">
       <div>
-        <h1>LLM FinOps & Infrastructure Calculators</h1>
-        <p class="section-desc">${CALCULATOR_META.length} free, live-priced interactive calculators for developers, AI founders, and infrastructure teams.</p>
+        <h1>Cost &amp; sizing calculators</h1>
+        <p class="section-desc">${CALCULATOR_META.length} local browser calculators using today's OpenRouter list rates. Pick a starting track below.</p>
       </div>
     </div>
+    <div class="track-grid">
+      <div class="track-card">
+        <h2>1. Sizing prompts &amp; loops</h2>
+        <p>Before shipping a new feature, check token growth across tool calls or images.</p>
+        <ul>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/prompt-token-counter-agent-cost/'))}">Prompt &amp; agent loop counter</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/multimodal-vision-token-cost/'))}">Vision &amp; PDF cost</a></li>
+        </ul>
+      </div>
+      <div class="track-card">
+        <h2>2. Cutting an active API bill</h2>
+        <p>Find out if prefix caching, batch jobs, or a 2-tier router will move the needle.</p>
+        <ul>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/prompt-caching-batch-savings/'))}">Prompt cache &amp; batch</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/rag-chatbot-cost/'))}">RAG chat cost</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/ai-coding-agent-cost/'))}">Coding agent cost</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/pro-kit/#log-auditor'))}">20-row CSV/JSONL log audit</a></li>
+        </ul>
+      </div>
+      <div class="track-card">
+        <h2>3. Moving off APIs or SaaS</h2>
+        <p>Only self-host once steady monthly spend exceeds dedicated hardware plus ops time.</p>
+        <ul>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/llm-vram-gpu-calculator/'))}">VRAM &amp; GPU sizer</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/api-vs-self-hosted-break-even/'))}">API vs GPU break-even</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/n8n-dify-self-hosted-vps/'))}">n8n / Dify Linux VPS</a></li>
+          <li><a href="${escapeHtml(ctx.urlFor('/calculators/saas-ai-margin-calculator/'))}">SaaS gross margin</a></li>
+        </ul>
+      </div>
+    </div>
+    <h2 style="margin-block-end:14px;">All calculators</h2>
     <div class="index-ledger">
       ${CALCULATOR_META.map(
         (c) => `<a class="index-row" href="${escapeHtml(ctx.urlFor(`/calculators/${c.slug}/`))}">
@@ -118,8 +149,8 @@ export function renderCalculatorsHub(ctx) {
   </div>`;
 
   return renderLayout({
-    title: 'Free LLM FinOps, VRAM & AI Infrastructure Calculators',
-    description: `${CALCULATOR_META.length} interactive AI cost calculators: prompt token counter & agent loop, RAG chatbot, coding agent, VRAM GPU sizing, API vs self-hosted break-even, prompt caching, vision PDF OCR, n8n VPS, and SaaS AI margins.`,
+    title: 'Cost & GPU sizing calculators',
+    description: `${CALCULATOR_META.length} local browser calculators for prompt tokens, agent loops, caching ROI, GPU VRAM, self-hosting break-even, and SaaS margins.`,
     canonicalPath: '/calculators/',
     activeNav: 'calculators',
     bodyHtml,
@@ -211,6 +242,7 @@ Response Rules:
         </div>
         <h3 style="font-size:0.95rem;margin:0 0 10px;">Same pasted workload across leading models</h3>
         <div class="bar-list" id="tk-compare-bars"></div>
+        <div class="guidance-callout" data-calc-guidance></div>
       </div>
     </div>`;
     ctaSection = renderProKitBanner(ctx, true);
@@ -239,6 +271,7 @@ Response Rules:
           <div class="result-box"><div class="result-k">Cache Savings / Mo</div><div class="result-v" id="rag-saved">—</div><div class="result-s">vs 0% cache hit rate</div></div>
         </div>
         <p style="color:var(--text-muted);font-size:0.9rem;margin:0;">Formula adds ~600 tokens/turn for system instructions, tool schemas, and recent chat history on top of retrieved RAG context chunks.</p>
+        <div class="guidance-callout" data-calc-guidance></div>
       </div>
     </div>`;
     ctaSection = renderProKitBanner(ctx, true);
@@ -265,6 +298,7 @@ Response Rules:
           <div class="result-box"><div class="result-k">vs $20 Flat Seat</div><div class="result-v" id="code-vs-seat" style="font-size:1.15rem;">—</div><div class="result-s">Break-even benchmark</div></div>
         </div>
         <p style="color:var(--text-muted);font-size:0.9rem;margin:0;">Agentic loops re-read large repository context on every tool call. High prompt cache hit rates (60–85%) dramatically reduce billed input tokens.</p>
+        <div class="guidance-callout" data-calc-guidance></div>
       </div>
     </div>`;
     ctaSection = renderProKitBanner(ctx, true);

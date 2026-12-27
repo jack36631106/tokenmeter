@@ -66,7 +66,7 @@ async function main() {
   }, 'Daily Cloud Routing Tiers API');
 
   await fetchWithRetry(`${base}/docs/`, (body) => {
-    if (!body.includes('TokenMeter FinOps Pro Kit Documentation')) return 'unexpected /docs/ body';
+    if (!body.includes('TokenMeter Router')) return 'unexpected /docs/ body';
     return null;
   }, '24/7 Self-Service Docs Portal');
 
