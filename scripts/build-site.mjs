@@ -558,6 +558,197 @@ console.log(res.choices[0].message.content);`;
   });
 }
 
+function generateRouterTiers(models, updatedAt) {
+  const toEntry = (m) => ({
+    id: m.id,
+    name: shortModelName(m.name),
+    provider: m.provider,
+    inputPer1M: m.inputPer1M,
+    outputPer1M: m.outputPer1M,
+    blendedPer1M: m.blendedPer1M,
+    cacheReadPer1M: m.cacheReadPer1M,
+    batchInputPer1M: m.batchInputPer1M,
+    batchOutputPer1M: m.batchOutputPer1M,
+    contextLength: m.contextLength,
+    intelligenceIndex: m.benchmarks.intelligenceIndex,
+    codingIndex: m.benchmarks.codingIndex,
+    valueScore: m.valueScore,
+  });
+
+  const pickTop = (list, n = 3) => {
+    const out = [];
+    const seen = new Set();
+    for (const m of list) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push(toEntry(m));
+      if (out.length >= n) break;
+    }
+    return out;
+  };
+
+  const cheap = pickTop(
+    [...models]
+      .filter((m) => m.blendedPer1M <= 0.25)
+      .sort((a, b) => (b.valueScore ?? 0) - (a.valueScore ?? 0) || a.blendedPer1M - b.blendedPer1M)
+  );
+  const balanced = pickTop(
+    [...models]
+      .filter((m) => m.blendedPer1M > 0.25 && m.blendedPer1M <= 2.5)
+      .sort(
+        (a, b) =>
+          (b.benchmarks.intelligenceIndex ?? 0) - (a.benchmarks.intelligenceIndex ?? 0) ||
+          (b.valueScore ?? 0) - (a.valueScore ?? 0) ||
+          a.blendedPer1M - b.blendedPer1M
+      )
+  );
+  const frontier = pickTop(
+    [...models].sort(
+      (a, b) =>
+        (b.benchmarks.intelligenceIndex ?? 0) - (a.benchmarks.intelligenceIndex ?? 0) ||
+        a.blendedPer1M - b.blendedPer1M
+    )
+  );
+  const coding = pickTop(
+    [...models].sort(
+      (a, b) =>
+        (b.benchmarks.codingIndex ?? -1) - (a.benchmarks.codingIndex ?? -1) ||
+        (b.benchmarks.intelligenceIndex ?? 0) - (a.benchmarks.intelligenceIndex ?? 0) ||
+        a.blendedPer1M - b.blendedPer1M
+    )
+  );
+  const pickDiverse = (list) => {
+    const out = [];
+    const seen = new Set();
+    const add = (m) => {
+      if (!m || seen.has(m.id)) return;
+      seen.add(m.id);
+      out.push(toEntry(m));
+    };
+    const byVal = [...list].sort((a, b) => (b.valueScore ?? 0) - (a.valueScore ?? 0) || a.blendedPer1M - b.blendedPer1M);
+    const byIntel = [...list].sort((a, b) => (b.benchmarks.intelligenceIndex ?? 0) - (a.benchmarks.intelligenceIndex ?? 0) || a.blendedPer1M - b.blendedPer1M);
+    add(byVal[0]);
+    add(byIntel[0]);
+    add(byVal.find((m) => m.blendedPer1M > 0.2 && m.blendedPer1M <= 3.0) || byVal[1] || byIntel[1]);
+    return out.slice(0, 3);
+  };
+
+  const vision = pickDiverse(models.filter((m) => m.modalities.hasVision));
+  const longContext = pickDiverse(models.filter((m) => m.contextLength >= 1000000));
+
+  const pricing = {};
+  for (const m of models) {
+    pricing[m.id] = {
+      in: m.inputPer1M,
+      out: m.outputPer1M,
+      cache: m.cacheReadPer1M,
+      batchIn: m.batchInputPer1M,
+      batchOut: m.batchOutputPer1M,
+    };
+  }
+
+  return {
+    schemaVersion: '2.0',
+    updatedAt,
+    source: 'https://jack36631106.github.io/tokenmeter/api/router-tiers.json',
+    totalModels: models.length,
+    tiers: {
+      cheap,
+      balanced,
+      frontier,
+      coding,
+      vision,
+      long_context: longContext,
+    },
+    pricing,
+  };
+}
+
+function generateKitManifest(ctx) {
+  return {
+    kitVersion: '2.0.0',
+    updatedAt: ctx.updatedAt,
+    tiersUrl: ctx.fullUrlFor('/api/router-tiers.json'),
+    modelsUrl: ctx.fullUrlFor('/api/models.json'),
+    csvUrl: ctx.fullUrlFor('/api/models.csv'),
+    docsUrl: ctx.fullUrlFor('/docs/'),
+    securityUrl: ctx.fullUrlFor('/security/'),
+    changelog: [
+      {
+        version: '2.0.0',
+        date: '2026-12-27',
+        notes: [
+          'Added drop-in local OpenAI-compatible smart proxy with SSE streaming and live telemetry dashboard',
+          'Added daily cloud auto-sync for 6-tier optimal routing table and 320+ model live price map',
+          'Upgraded Python SDK to zero-dependency HTTPS client with streaming, cache, and persistent budget guard',
+          'Upgraded FinOps Log Auditor to parse OpenRouter CSV and JSONL logs and export Executive HTML reports',
+          'Added unified CLI (doctor, sync, route, audit, proxy), TypeScript declarations, formula spreadsheet, and automated self-tests',
+        ],
+      },
+    ],
+  };
+}
+
+function renderDocsPage(ctx) {
+  const bodyHtml = `<div class="container prose">
+    ${renderBreadcrumbs([{ label: 'Home', href: '/' }, { label: 'Documentation' }], ctx.urlFor)}
+    <span class="badge badge-indigo" style="margin-bottom:8px;">Pro Kit v2.0 · 24/7 Self-Service Portal</span>
+    <h1>TokenMeter FinOps Pro Kit Documentation</h1>
+    <p class="hero-sub">Zero-dependency setup guide for the local OpenAI-compatible smart proxy, daily cloud-synced Node.js/Python routers, and multi-format log auditor.</p>
+
+    <h2>1. Quick Start (60 Seconds)</h2>
+    <div class="code-block"><div class="code-head"><span>Terminal (Node.js &gt;= 20 or Python &gt;= 3.10)</span></div>
+      <pre>unzip llm-finops-pro-kit-v1.zip -d tokenmeter-pro
+cd tokenmeter-pro
+node tests/run-kit-tests.mjs       # Runs full offline test suite
+node cli/tokenmeter.mjs doctor     # Checks runtime, live cloud sync &amp; API key
+node cli/tokenmeter.mjs sync       # Pulls latest daily routing table &amp; pricing</pre>
+    </div>
+
+    <h2>2. Drop-In Local OpenAI-Compatible Smart Proxy</h2>
+    <p>Keep your existing OpenAI SDK, LangChain, Vercel AI SDK, Cursor, or Cline code unchanged — just point <code>baseURL</code> at your local proxy on <code>http://127.0.0.1:8787/v1</code> and pass <code>model: "auto"</code> (or <code>tokenmeter/cheap</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, <code>tokenmeter/frontier</code>):</p>
+    <div class="code-block"><div class="code-head"><span>Start proxy &amp; open live dashboard</span></div>
+      <pre>export OPENROUTER_API_KEY="your-key"
+node cli/tokenmeter.mjs proxy --port 8787
+# Open http://127.0.0.1:8787/dashboard in your browser</pre>
+    </div>
+    <p>For Docker / team deployments, edit <code>docker-compose.yml</code>, set <code>TOKENMETER_PROXY_TOKEN</code>, and run <code>docker compose up -d</code>. Non-loopback bindings require an auth token by default to protect your API key.</p>
+
+    <h2>3. How Daily Autonomous Cloud Upgrades Work</h2>
+    <p>Every day at <strong>02:15 UTC</strong>, TokenMeter updates two open, cache-friendly endpoints automatically:</p>
+    <ul>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}"><code>/api/router-tiers.json</code></a> — Fresh optimal primary + fallback models for all 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) plus live pricing for ${ctx.totalModels} models.</li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}"><code>/api/kit-manifest.json</code></a> — Latest kit version manifest and changelog checked by <code>tokenmeter doctor</code>.</li>
+    </ul>
+    <p>Both the Node.js and Python routers cache the synced table in <code>~/.tokenmeter/router-tiers.json</code> (24h TTL) and seamlessly fall back to the bundled snapshot if offline.</p>
+
+    <h2>4. Multi-Format FinOps Log Auditor (CSV / JSONL → HTML Report)</h2>
+    <div class="code-block"><div class="code-head"><span>Generate Executive HTML Audit Report</span></div>
+      <pre>node cli/tokenmeter.mjs audit auditor/sample-openrouter.csv --html report.html
+node cli/tokenmeter.mjs audit auditor/sample-usage.jsonl --html report.html</pre>
+    </div>
+    <p>Auto-detects OpenRouter CSV exports, Anthropic/generic CSVs, OpenAI/LiteLLM JSONL logs, and TokenMeter Proxy JSONL logs. Calculates recoverable USD across Tier Routing, Prefix Prompt Caching, Async Batch APIs, and Exact Duplicate Query Caching.</p>
+
+    <h2>5. Self-Service Troubleshooting</h2>
+    <ul>
+      <li><strong><code>Daily/Monthly budget exceeded</code>:</strong> Check or reset <code>~/.tokenmeter/budget-ledger.json</code>, or raise <code>dailyBudgetUsd</code> / <code>monthlyBudgetUsd</code>.</li>
+      <li><strong><code>Proxy refused non-loopback bind</code>:</strong> Keep default <code>127.0.0.1</code> for local apps, or set <code>TOKENMETER_PROXY_TOKEN</code> before binding to <code>0.0.0.0</code>.</li>
+      <li><strong><code>Offline / cloud sync failed</code>:</strong> Your router automatically uses <code>router/bundled-tiers.json</code>. Run <code>node cli/tokenmeter.mjs doctor</code> to verify HTTPS connectivity.</li>
+      <li><strong>Lost Download / Receipt / Invoice:</strong> All billing, VAT/tax receipts, and instant ZIP re-downloads are handled automatically by Gumroad (check your purchase email receipt).</li>
+    </ul>
+    <p>Security policy &amp; private bug reporting: <a href="${escapeHtml(ctx.urlFor('/security/'))}">Security &amp; Payment Safety</a>.</p>
+  </div>`;
+
+  return renderLayout({
+    title: 'Pro Kit Documentation & Self-Service Support',
+    description: 'Setup guide, local OpenAI-compatible smart proxy, daily cloud routing sync, FinOps log auditor, Docker guide, and troubleshooting for TokenMeter Pro Kit v2.0.',
+    canonicalPath: '/docs/',
+    activeNav: 'pro-kit',
+    bodyHtml,
+    ctx,
+  });
+}
+
 function renderProKitPage(ctx) {
   const pk = ctx.monetization.proKit || {};
   const hasCheckout = Boolean(pk.checkoutUrl && pk.checkoutUrl.trim());
@@ -585,17 +776,24 @@ function renderProKitPage(ctx) {
       </div>
     </div>
 
-    <h2>What's Inside the Pro Kit</h2>
+    <h2>What's Inside Pro Kit v2.0 (Self-Upgrading Suite)</h2>
     <ul>
-      <li><strong>Smart LLM Router (Node.js &amp; Python)</strong> — Automatically routes simple classification/extraction prompts to Flash-tier models and escalates complex reasoning or coding prompts to flagship models, complete with daily spend circuit breaker and failover.</li>
-      <li><strong>CLI FinOps Log Auditor</strong> — Reads JSONL usage logs from OpenAI/Anthropic/OpenRouter apps and reports exact monthly dollars recoverable via prompt caching, tier routing, and Batch API scheduling.</li>
-      <li><strong>AI SaaS Unit Economics Spreadsheet (CSV)</strong> — Pre-built margin calculator modeling MRR, Stripe/platform fees, per-user token budgets, and heavy-user rate-limit thresholds.</li>
-      <li><strong>20 Production Token-Compression Prompt Patterns</strong> — Battle-tested patterns that cut input/output token overhead 25–55% without losing structured JSON accuracy.</li>
+      <li><strong>Drop-In Local OpenAI-Compatible Smart Proxy + Live Dashboard</strong> — Point any OpenAI SDK, LangChain, Cursor, or Cline app to <code>http://127.0.0.1:8787/v1</code> with <code>model: "auto"</code>. Includes SSE streaming, auth-protected Docker Compose, failover headers, and a live browser telemetry dashboard.</li>
+      <li><strong>Daily Auto-Upgrading Cloud Routing Table</strong> — Automatically syncs optimal primary + fallback models across 6 tiers (<code>cheap</code>, <code>balanced</code>, <code>frontier</code>, <code>coding</code>, <code>vision</code>, <code>long_context</code>) and ${ctx.totalModels}+ live model prices from TokenMeter's daily cloud feed.</li>
+      <li><strong>Zero-Dependency Node.js / TypeScript &amp; Python SDKs</strong> — Complete streaming HTTP clients (<code>.mjs</code> + <code>.d.ts</code> + stdlib <code>.py</code>) with persistent daily/monthly USD budget circuit breakers and SHA-256 response caching.</li>
+      <li><strong>Multi-Format FinOps Log Auditor → Executive HTML Report</strong> — Parses OpenRouter CSVs, OpenAI/LiteLLM JSONL logs, and proxy logs to quantify Tier Routing, Prompt Caching, Batch API, and Duplicate Query savings in a standalone shareable report.</li>
+      <li><strong>Unified CLI (<code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code>) &amp; Automated Self-Test Suite</strong> — Verified end-to-end across Node.js and Python with zero <code>npm install</code> or <code>pip install</code> required.</li>
+      <li><strong>Formula-Driven AI SaaS Unit Economics Sheet &amp; 20 Before/After Compression Blueprints</strong> — Live Excel/Google Sheets formulas plus 300+ lines of concrete prompt compression templates.</li>
     </ul>
+
+    <h2>Autonomous Updates &amp; 24/7 Self-Service Support</h2>
+    <p>Pro Kit stays current forever without manual downloads — read the <a href="${escapeHtml(ctx.urlFor('/docs/'))}">v2.0 Documentation &amp; Troubleshooting Portal</a>.</p>
 
     <h2>Free Open Data Access</h2>
     <p>TokenMeter publishes its normalized daily pricing snapshot openly for developers, researchers, and AI agents:</p>
     <ul>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/router-tiers.json'))}">Live Routing Tiers API (/api/router-tiers.json)</a></li>
+      <li><a href="${escapeHtml(ctx.urlFor('/api/kit-manifest.json'))}">Kit Update Manifest (/api/kit-manifest.json)</a></li>
       <li><a href="${escapeHtml(ctx.urlFor('/api/models.json'))}">JSON Endpoint (/api/models.json)</a></li>
       <li><a href="${escapeHtml(ctx.urlFor('/api/models.csv'))}">CSV Download (/api/models.csv)</a></li>
       <li><a href="${escapeHtml(ctx.urlFor('/llms.txt'))}">llms.txt Machine-Readable Summary</a></li>
@@ -886,6 +1084,8 @@ async function main() {
   await writeOut('assets/favicon.svg', FAVICON_SVG);
   await writeOut('api/models.json', JSON.stringify(snapshot, null, 2));
   await writeOut('api/models.csv', generateCsv(models));
+  await writeOut('api/router-tiers.json', JSON.stringify(generateRouterTiers(models, ctx.updatedAt), null, 2));
+  await writeOut('api/kit-manifest.json', JSON.stringify(generateKitManifest(ctx), null, 2));
   await writeOut('llms.txt', generateLlmsTxt(ctx));
   await writeOut(
     'robots.txt',
@@ -939,6 +1139,8 @@ async function main() {
   // Info & legal pages
   await writeOut('pro-kit/index.html', renderProKitPage(ctx));
   sitemapPaths.push('/pro-kit/');
+  await writeOut('docs/index.html', renderDocsPage(ctx));
+  sitemapPaths.push('/docs/');
   await writeOut('about/index.html', renderAboutPage(ctx));
   sitemapPaths.push('/about/');
   await writeOut('security/index.html', renderSecurityPage(ctx));

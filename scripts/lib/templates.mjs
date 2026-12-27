@@ -124,6 +124,7 @@ export function renderLayout({
           <h4>Open Data</h4>
           <ul>
             <li><a href="${escapeHtml(urlFor('/api/models.json'))}">Live JSON API</a></li>
+            <li><a href="${escapeHtml(urlFor('/api/router-tiers.json'))}">Router Tiers API</a></li>
             <li><a href="${escapeHtml(urlFor('/api/models.csv'))}">Download CSV Dataset</a></li>
             <li><a href="${escapeHtml(urlFor('/llms.txt'))}">llms.txt (For AI Agents)</a></li>
             <li><a href="${escapeHtml(urlFor('/sitemap.xml'))}">Sitemap XML</a></li>
@@ -133,6 +134,7 @@ export function renderLayout({
           <h4>Company & Legal</h4>
           <ul>
             <li><a href="${escapeHtml(urlFor('/pro-kit/'))}">FinOps Pro Kit</a></li>
+            <li><a href="${escapeHtml(urlFor('/docs/'))}">Pro Kit Docs</a></li>
             <li><a href="${escapeHtml(urlFor('/about/'))}">About & Methodology</a></li>
             <li><a href="${escapeHtml(urlFor('/security/'))}">Security & Payment Safety</a></li>
             <li><a href="${escapeHtml(urlFor('/privacy/'))}">Privacy Policy</a></li>
@@ -213,7 +215,7 @@ export function renderProKitBanner(ctx, compact = false) {
       <span class="badge badge-emerald" style="margin-bottom:8px;">${hasCheckout ? 'Production FinOps Bundle' : 'Early Access + Free Data Export'}</span>
       <h3 style="margin:0 0 4px;font-size:${compact ? '1rem' : '1.16rem'};color:#fff;">${escapeHtml(pk.title || '2027 LLM FinOps & Smart Cost-Router Pro Kit')}</h3>
       <p style="margin:0;color:var(--text-muted);font-size:0.88rem;max-width:620px;">
-        Drop-in Node.js & Python smart model routers, CLI token-log savings auditor, AI SaaS unit-economics sheets, and 20 token-compression prompt patterns. Cut inference bills 40–70%.
+        Drop-in OpenAI-compatible smart proxy with live dashboard, daily cloud-synced 6-tier routing table, Node/TS + Python streaming SDKs, CSV/JSONL→HTML log auditor, formula spreadsheet &amp; 20 Before/After prompt blueprints.
       </p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">

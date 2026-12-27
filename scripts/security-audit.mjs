@@ -112,8 +112,8 @@ async function main() {
     const basePath = '/' + String(siteConfig.basePath || '').replace(/^\/+|\/+$/g, '');
     const expectedAppSrc = `${basePath}/assets/app.js`;
 
-    // Check required security disclosure files
-    for (const req of ['.well-known/security.txt', 'security/index.html']) {
+    // Check required security & self-service files
+    for (const req of ['.well-known/security.txt', 'security/index.html', 'docs/index.html', 'api/router-tiers.json', 'api/kit-manifest.json']) {
       if (!(await exists(path.join(DIST, req)))) {
         findings.push(`MISSING SECURITY FILE: dist/${req}`);
       }
