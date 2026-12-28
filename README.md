@@ -28,7 +28,7 @@ Live site: [https://jack36631106.github.io/tokenmeter/](https://jack36631106.git
   - [`/llms.txt`](https://jack36631106.github.io/tokenmeter/llms.txt)
 
 ## TokenMeter Local Router & Log Auditor (v2.0)
-A 17-file, zero-dependency local kit ($19 one-time via [Gumroad](https://jackyverse662.gumroad.com/l/tokenmeter)) providing a multi-provider OpenAI-compatible AI gateway on `http://127.0.0.1:8787/v1` (OpenRouter, OpenAI, Anthropic, DeepSeek, Gemini, Groq, and `$0` local Ollama), a 6-workspace Super Admin workbench (`/dashboard` with Virtual API Keys `tm_vk_...`, custom routing rules, kill-switch, SVG cost analytics, trace inspector, and prompt compressor), daily cloud-synced 6-tier Node.js/TypeScript and Python stdlib routers with hard USD budget caps, and an unlimited CSV/JSON/JSONL log auditor with route-level migration plans.
+A 17-file, zero-dependency local kit ($19 one-time via [Gumroad](https://jackyverse662.gumroad.com/l/tokenmeter)) providing a dual-protocol local AI gateway on `http://127.0.0.1:8787` (**OpenAI `/v1/chat/completions` + Anthropic `/v1/messages` for Claude Code**), outbound DLP secret/PII firewall, agent infinite-loop circuit breaker, sliding context trimmer, 7-provider direct-key routing (incl. `$0` local Ollama), per-app Virtual API Keys (`tm_vk_...`), project attribution, budget webhooks, daily cloud-synced 6-tier Node.js/Python routers, and an unlimited CSV/JSON/JSONL log auditor.
 - Product overview & 20-row browser log audit: [https://jack36631106.github.io/tokenmeter/pro-kit/](https://jack36631106.github.io/tokenmeter/pro-kit/)
 - Exact CLI, env var & API docs: [https://jack36631106.github.io/tokenmeter/docs/](https://jack36631106.github.io/tokenmeter/docs/)
 
