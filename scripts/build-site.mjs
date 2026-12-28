@@ -1060,8 +1060,9 @@ node cli/tokenmeter.mjs proxy --port 8787
 # Live telemetry view: http://127.0.0.1:8787/dashboard</pre>
     </div>
     <ul>
-      <li><strong>Routes:</strong> <code>POST /v1/chat/completions</code> (supports SSE <code>stream: true</code>), <code>GET /v1/models</code>, <code>GET /health</code>, <code>GET /stats</code>, <code>GET /dashboard</code>.</li>
-      <li><strong>Virtual model IDs:</strong> <code>auto</code>, <code>tokenmeter/auto</code>, <code>tokenmeter/cheap</code>, <code>tokenmeter/balanced</code>, <code>tokenmeter/frontier</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, <code>tokenmeter/long_context</code>.</li>
+      <li><strong>Public / OpenAI routes:</strong> <code>POST /v1/chat/completions</code> (SSE <code>stream: true</code>, <code>tools</code>, <code>tool_choice</code>, <code>response_format</code>, <code>stop</code>, <code>top_p</code>, <code>reasoning</code>, explicit model pass-through supported), <code>GET /v1/models</code>, <code>GET /health</code>, <code>GET /stats</code>, <code>GET /dashboard</code>.</li>
+      <li><strong>Super Admin routes:</strong> <code>POST /admin/login</code>, <code>POST /admin/logout</code>, <code>GET /admin/state</code>, <code>POST /admin/config</code>, <code>POST /admin/tiers</code>, <code>POST /admin/actions</code> (<code>reset-budget</code>, <code>clear-cache</code>, <code>clear-logs</code>, <code>sync-tiers</code>), <code>POST /admin/test-route</code>, <code>POST /admin/audit-log</code> (loopback + <code>tm_admin_sid</code> cookie with <code>x-csrf-token</code> on <code>POST</code>, or <code>x-tokenmeter-admin-key</code> header).</li>
+      <li><strong>Virtual model IDs:</strong> <code>auto</code>, <code>tokenmeter/auto</code>, <code>tokenmeter/cheap</code>, <code>tokenmeter/balanced</code>, <code>tokenmeter/frontier</code>, <code>tokenmeter/coding</code>, <code>tokenmeter/vision</code>, <code>tokenmeter/long_context</code> (concrete model IDs pass through with budget enforcement and logging).</li>
       <li><strong>Response headers:</strong> <code>x-tokenmeter-tier</code>, <code>x-tokenmeter-model</code>, <code>x-tokenmeter-cost-usd</code>, <code>x-tokenmeter-cache</code> (<code>HIT</code> or <code>MISS</code>).</li>
       <li><strong>Docker Compose:</strong> Set <code>OPENROUTER_API_KEY</code> and <code>TOKENMETER_PROXY_TOKEN</code>, then run <code>docker compose up -d</code> (binds <code>127.0.0.1:8787</code> by default with persistent volume <code>tokenmeter_data</code>).</li>
     </ul>
@@ -1072,12 +1073,14 @@ node cli/tokenmeter.mjs proxy --port 8787
         <thead><tr><th>Variable</th><th>Default &amp; purpose</th></tr></thead>
         <tbody>
           <tr><td><code>OPENROUTER_API_KEY</code></td><td>Upstream API key (or passed per-request as <code>Authorization: Bearer</code> when <code>TOKENMETER_PROXY_TOKEN</code> is unset).</td></tr>
-          <tr><td><code>TOKENMETER_PROXY_TOKEN</code></td><td>Bearer / <code>x-tokenmeter-token</code> auth guard for proxy routes (all except <code>/health</code>). Required for non-loopback binds.</td></tr>
+          <tr><td><code>TOKENMETER_PROXY_TOKEN</code></td><td>Bearer / <code>x-tokenmeter-token</code> auth guard for <code>/v1/*</code> and <code>/stats</code> routes (exempts <code>/health</code>, <code>/dashboard</code>, <code>/admin/*</code>). Required for non-loopback binds.</td></tr>
+          <tr><td><code>TOKENMETER_ADMIN_KEY</code></td><td>Optional fixed Super Admin key; otherwise auto-generated once into <code>~/.tokenmeter/admin-key.txt</code> (SHA-256 hashed in <code>admin-config.json</code>).</td></tr>
+          <tr><td><code>TOKENMETER_ADMIN_USER</code></td><td>Default <code>superadmin</code> username enrolled on startup (defaults to the OS username).</td></tr>
           <tr><td><code>TOKENMETER_DAILY_BUDGET_USD</code></td><td><code>25</code> — hard daily USD limit checked before every call.</td></tr>
           <tr><td><code>TOKENMETER_MONTHLY_BUDGET_USD</code></td><td><code>300</code> — hard monthly USD limit checked before every call.</td></tr>
           <tr><td><code>TOKENMETER_PORT</code> / <code>TOKENMETER_HOST</code></td><td><code>8787</code> / <code>127.0.0.1</code> — proxy listen address.</td></tr>
-          <tr><td><code>TOKENMETER_UPSTREAM_URL</code></td><td><code>https://openrouter.ai/api/v1</code> — HTTPS OpenAI-compatible upstream endpoint.</td></tr>
-          <tr><td><code>TOKENMETER_HOME</code></td><td><code>~/.tokenmeter</code> — directory storing <code>router-tiers.json</code>, <code>budget-ledger.json</code>, <code>response-cache.json</code>, <code>response-cache-py.json</code>, and <code>usage-log.jsonl</code>.</td></tr>
+          <tr><td><code>TOKENMETER_UPSTREAM_URL</code></td><td><code>https://openrouter.ai/api/v1</code> — HTTPS OpenAI-compatible upstream endpoint (or loopback HTTP for local Ollama/vLLM).</td></tr>
+          <tr><td><code>TOKENMETER_HOME</code></td><td><code>~/.tokenmeter</code> — directory storing <code>router-tiers.json</code>, <code>admin-config.json</code>, <code>admin-key.txt</code>, <code>budget-ledger.json</code>, <code>response-cache.json</code>, <code>response-cache-py.json</code>, and <code>usage-log.jsonl</code>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1183,7 +1186,7 @@ function renderProKitPage(ctx) {
           <tr><td><code>Dockerfile</code></td><td>Zero-dependency Node.js container image for the smart proxy</td></tr>
           <tr><td><code>docker-compose.yml</code></td><td>Auth-protected loopback compose stack with persistent state volume</td></tr>
           <tr><td><code>cli/tokenmeter.mjs</code></td><td>Unified CLI: <code>doctor</code>, <code>sync</code>, <code>route</code>, <code>audit</code>, <code>proxy</code></td></tr>
-          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>OpenAI-compatible HTTP proxy (<code>/v1/chat/completions</code>, SSE, <code>/dashboard</code>)</td></tr>
+          <tr><td><code>proxy/openai-smart-proxy.mjs</code></td><td>OpenAI-compatible HTTP proxy + Super Admin <code>/dashboard</code> &amp; <code>/admin/*</code> controls</td></tr>
           <tr><td><code>router/smart-llm-router.mjs</code></td><td>Node.js ESM 6-tier router, USD budget cap &amp; SHA-256 response cache</td></tr>
           <tr><td><code>router/smart-llm-router.d.ts</code></td><td>TypeScript declarations for <code>smart-llm-router.mjs</code></td></tr>
           <tr><td><code>router/smart_llm_router.py</code></td><td>Python 3.10+ stdlib HTTPS router (<code>--doctor</code>, <code>--sync</code>, <code>--classify</code>)</td></tr>
